@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1a3a">
+<title>Talking Santa</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎅</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="snow" aria-hidden="true"></canvas>
+
+<header class="topbar">
+  <div class="brand"><span class="brand-star">★</span> Talking Santa</div>
+  <div class="top-controls">
+    <label class="lang-wrap" for="langSelect">
+      <span class="sr-only">Language</span>
+      <select id="langSelect" title="Language">
+        <option value="auto">🌐 Auto (detect)</option>
+        <optgroup label="Indian languages">
+          <option value="en-IN">English (India)</option>
+          <option value="ta-IN">தமிழ் Tamil</option>
+          <option value="hi-IN">हिन्दी Hindi</option>
+          <option value="te-IN">తెలుగు Telugu</option>
+          <option value="ml-IN">മലയാളം Malayalam</option>
+          <option value="kn-IN">ಕನ್ನಡ Kannada</option>
+          <option value="bn-IN">বাংলা Bengali</option>
+          <option value="mr-IN">मराठी Marathi</option>
+          <option value="gu-IN">ગુજરાતી Gujarati</option>
+          <option value="pa-IN">ਪੰਜਾਬੀ Punjabi</option>
+          <option value="ur-IN">اردو Urdu</option>
+        </optgroup>
+        <optgroup label="World languages">
+          <option value="en-US">English (US)</option>
+          <option value="en-GB">English (UK)</option>
+          <option value="es-ES">Español Spanish</option>
+          <option value="fr-FR">Français French</option>
+          <option value="de-DE">Deutsch German</option>
+          <option value="it-IT">Italiano Italian</option>
+          <option value="pt-BR">Português Portuguese</option>
+          <option value="nl-NL">Nederlands Dutch</option>
+          <option value="ru-RU">Русский Russian</option>
+          <option value="pl-PL">Polski Polish</option>
+          <option value="tr-TR">Türkçe Turkish</option>
+          <option value="ar-SA">العربية Arabic</option>
+          <option value="zh-CN">中文 Chinese (Mandarin)</option>
+          <option value="ja-JP">日本語 Japanese</option>
+          <option value="ko-KR">한국어 Korean</option>
+          <option value="id-ID">Bahasa Indonesia</option>
+          <option value="ms-MY">Bahasa Melayu Malay</option>
+          <option value="th-TH">ไทย Thai</option>
+          <option value="vi-VN">Tiếng Việt Vietnamese</option>
+          <option value="fil-PH">Filipino</option>
+          <option value="sv-SE">Svenska Swedish</option>
+          <option value="el-GR">Ελληνικά Greek</option>
+          <option value="he-IL">עברית Hebrew</option>
+          <option value="uk-UA">Українська Ukrainian</option>
+        </optgroup>
+      </select>
+    </label>
+    <button id="settingsBtn" class="icon-btn" title="Settings" aria-label="Settings">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.8 7.8 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.3 7.3 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.4h-4a.5.5 0 0 0-.5.4l-.4 2.6a7.3 7.3 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.8 7.8 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.7 1.7 1l.4 2.6c0 .2.2.4.5.4h4c.2 0 .5-.2.5-.4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6L19.4 13ZM12 15.5A3.5 3.5 0 1 1 12 8a3.5 3.5 0 0 1 0 7.5Z"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="stage">
+  <div id="santaWrap" class="santa-wrap state-idle" title="Tap Santa to talk" role="button" tabindex="0" aria-label="Tap Santa to talk">
+    <svg id="santa" viewBox="0 0 400 520" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <radialGradient id="skin" cx="50%" cy="40%" r="65%">
+          <stop offset="0%" stop-color="#ffe0c2"/><stop offset="100%" stop-color="#f2b98d"/>
+        </radialGradient>
+        <linearGradient id="suit" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#e0313b"/><stop offset="100%" stop-color="#a8161f"/>
+        </linearGradient>
+        <linearGradient id="hat" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#e63946"/><stop offset="100%" stop-color="#b5171f"/>
+        </linearGradient>
+        <radialGradient id="cheek" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#ff8a80" stop-opacity=".75"/><stop offset="100%" stop-color="#ff8a80" stop-opacity="0"/>
+        </radialGradient>
+        <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
+          <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity=".25"/>
+        </filter>
+      </defs>
+
+      <!-- ground shadow -->
+      <ellipse class="ground-shadow" cx="200" cy="498" rx="120" ry="14" fill="#000" opacity=".28"/>
+
+      <g class="santa-all" filter="url(#softShadow)">
+        <g class="body-bob">
+          <!-- legs & boots -->
+          <g class="legs">
+            <rect x="150" y="420" width="42" height="50" rx="14" fill="#b5171f"/>
+            <rect x="208" y="420" width="42" height="50" rx="14" fill="#b5171f"/>
+            <path d="M138 462 h62 v18 q0 14 -16 14 h-40 q-12 0 -12 -12 z" fill="#1d1a1a"/>
+            <path d="M200 462 h62 v20 q0 12 -12 12 h-40 q-16 0 -16 -14 z" fill="#1d1a1a"/>
+            <rect x="150" y="460" width="14" height="12" rx="3" fill="#f4c542"/>
+            <rect x="236" y="460" width="14" height="12" rx="3" fill="#f4c542"/>
+          </g>
+
+          <!-- left arm (viewer's left) -->
+          <g class="arm arm-left">
+            <path d="M128 300 q-46 22 -54 78" stroke="#c41e26" stroke-width="40" stroke-linecap="round" fill="none"/>
+            <circle cx="74" cy="384" r="24" fill="#f8f8f8"/>
+            <circle cx="74" cy="390" r="19" fill="url(#skin)"/>
+          </g>
+          <!-- right arm -->
+          <g class="arm arm-right">
+            <path d="M272 300 q46 22 54 78" stroke="#c41e26" stroke-width="40" stroke-linecap="round" fill="none"/>
+            <circle cx="326" cy="384" r="24" fill="#f8f8f8"/>
+            <circle cx="326" cy="390" r="19" fill="url(#skin)"/>
+          </g>
+
+          <!-- torso -->
+          <g class="torso">
+            <path d="M120 292 q80 -34 160 0 l14 120 q2 22 -20 24 h-148 q-22 -2 -20 -24 z" fill="url(#suit)"/>
+            <ellipse class="belly" cx="200" cy="372" rx="70" ry="52" fill="#d62832" opacity=".0"/>
+            <!-- fur trim down the middle -->
+            <rect x="188" y="282" width="24" height="154" fill="#fbfbfb"/>
+            <circle cx="200" cy="318" r="6" fill="#2b2b2b"/>
+            <circle cx="200" cy="352" r="6" fill="#2b2b2b"/>
+            <circle cx="200" cy="386" r="6" fill="#2b2b2b"/>
+            <!-- belt -->
+            <rect x="112" y="404" width="176" height="24" rx="6" fill="#1d1a1a"/>
+            <rect x="182" y="400" width="36" height="32" rx="5" fill="#f4c542" stroke="#b88a12" stroke-width="3"/>
+            <rect x="192" y="409" width="16" height="14" rx="2" fill="#1d1a1a"/>
+            <!-- bottom fur -->
+            <path d="M106 430 q94 22 188 0 q4 16 -8 18 q-86 16 -172 0 q-12 -2 -8 -18z" fill="#fbfbfb"/>
+          </g>
+
+          <!-- head -->
+          <g class="head">
+            <!-- beard back -->
+            <path d="M118 196 q-6 100 82 128 q88 -28 82 -128 z" fill="#f4f4f4"/>
+            <!-- ears -->
+            <ellipse cx="124" cy="196" rx="13" ry="17" fill="#f2b98d"/>
+            <ellipse cx="276" cy="196" rx="13" ry="17" fill="#f2b98d"/>
+            <!-- face -->
+            <ellipse cx="200" cy="190" rx="74" ry="70" fill="url(#skin)"/>
+            <!-- cheeks -->
+            <circle cx="150" cy="210" r="18" fill="url(#cheek)"/>
+            <circle cx="250" cy="210" r="18" fill="url(#cheek)"/>
+
+            <!-- eyes -->
+            <g class="eyes">
+              <g class="eye eye-left">
+                <ellipse cx="172" cy="184" rx="11" ry="13" fill="#fff"/>
+                <circle class="pupil" cx="173" cy="186" r="6.5" fill="#2b3a67"/>
+                <circle cx="175.5" cy="183" r="2.3" fill="#fff"/>
+              </g>
+              <g class="eye eye-right">
+                <ellipse cx="228" cy="184" rx="11" ry="13" fill="#fff"/>
+                <circle class="pupil" cx="229" cy="186" r="6.5" fill="#2b3a67"/>
+                <circle cx="231.5" cy="183" r="2.3" fill="#fff"/>
+              </g>
+              <!-- closed lids for blink / laugh -->
+              <path class="lid lid-left" d="M160 186 q12 10 24 0" stroke="#5a3a2a" stroke-width="4" fill="none" stroke-linecap="round"/>
+              <path class="lid lid-right" d="M216 186 q12 10 24 0" stroke="#5a3a2a" stroke-width="4" fill="none" stroke-linecap="round"/>
+            </g>
+            <!-- brows -->
+            <g class="brows">
+              <path class="brow brow-left" d="M156 166 q16 -10 32 -2" stroke="#ffffff" stroke-width="8" fill="none" stroke-linecap="round"/>
+              <path class="brow brow-right" d="M212 164 q16 -8 32 2" stroke="#ffffff" stroke-width="8" fill="none" stroke-linecap="round"/>
+            </g>
+
+            <!-- moustache -->
+            <path d="M200 214 q-18 -14 -44 -4 q-18 8 -14 24 q14 6 30 -4 q16 -8 28 -2 q12 -6 28 2 q16 10 30 4 q4 -16 -14 -24 q-26 -10 -44 4z" fill="#fbfbfb"/>
+
+            <!-- mouth (behind lower beard, visible in gap) -->
+            <g class="mouth">
+              <ellipse class="mouth-open" cx="200" cy="236" rx="15" ry="11" fill="#7a1f2b"/>
+              <ellipse class="mouth-tongue" cx="200" cy="241" rx="9" ry="5" fill="#e8657a"/>
+              <path class="mouth-smile" d="M184 232 q16 12 32 0" stroke="#7a1f2b" stroke-width="4" fill="none" stroke-linecap="round"/>
+            </g>
+
+            <!-- lower beard -->
+            <g class="beard-lower">
+              <path d="M134 236 q10 70 66 92 q56 -22 66 -92 q-14 14 -30 10 q-12 12 -36 12 q-24 0 -36 -12 q-16 4 -30 -10z" fill="#fbfbfb"/>
+              <path d="M160 270 q40 26 80 0" stroke="#e3e3e3" stroke-width="3" fill="none" opacity=".7"/>
+            </g>
+            <!-- nose -->
+            <ellipse cx="200" cy="206" rx="13" ry="11" fill="#f29a78"/>
+            <ellipse cx="196" cy="202" rx="4" ry="3" fill="#ffd0bd" opacity=".8"/>
+
+            <!-- hat -->
+            <g class="hat">
+              <path d="M126 140 q10 -80 96 -112 q30 -10 52 4 q-18 4 -22 22 q-4 30 26 70 z" fill="url(#hat)"/>
+              <path d="M130 128 q64 -22 140 -6" stroke="#b5171f" stroke-width="3" fill="none" opacity=".35"/>
+              <rect x="112" y="124" width="176" height="32" rx="16" fill="#fbfbfb"/>
+              <circle class="pom" cx="276" cy="30" r="20" fill="#fbfbfb"/>
+            </g>
+
+            <!-- thinking dots -->
+            <g class="think-dots">
+              <circle cx="300" cy="110" r="6" fill="#fff"/>
+              <circle cx="322" cy="88" r="9" fill="#fff"/>
+              <circle cx="350" cy="60" r="12" fill="#fff"/>
+            </g>
+            <!-- listening waves -->
+            <g class="listen-waves">
+              <path d="M296 180 q14 16 0 32" stroke="#ffe08a" stroke-width="5" fill="none" stroke-linecap="round"/>
+              <path d="M310 168 q24 28 0 56" stroke="#ffe08a" stroke-width="5" fill="none" stroke-linecap="round"/>
+            </g>
+          </g>
+
+          <!-- music notes for dance -->
+          <g class="notes">
+            <text x="60" y="250" font-size="40" fill="#ffe08a">♪</text>
+            <text x="320" y="230" font-size="46" fill="#ffd1dc">♫</text>
+            <text x="40" y="160" font-size="34" fill="#fff">♩</text>
+          </g>
+          <!-- ho ho ho for laugh -->
+          <g class="hoho">
+            <text x="286" y="130" font-size="30" font-weight="700" fill="#ffe08a" font-family="Comic Sans MS, Comic Sans, cursive">Ho!</text>
+            <text x="312" y="96" font-size="34" font-weight="700" fill="#fff" font-family="Comic Sans MS, Comic Sans, cursive">Ho!</text>
+            <text x="336" y="58" font-size="38" font-weight="700" fill="#ffd1dc" font-family="Comic Sans MS, Comic Sans, cursive">Ho!</text>
+          </g>
+        </g>
+      </g>
+    </svg>
+  </div>
+
+  <div class="status" id="status" aria-live="polite">Tap the mic or Santa to talk</div>
+
+  <div class="subtitles" id="subtitles" aria-live="polite">
+    <div class="heard" id="heard"></div>
+    <div class="reply" id="replyText">Ho ho ho! Hello! Tap the microphone and say something to me. 🎄</div>
+  </div>
+</main>
+
+<footer class="controls">
+  <form id="typeForm" class="type-form" autocomplete="off">
+    <input id="typeInput" type="text" placeholder="Or type a message to Santa…" maxlength="300" aria-label="Type a message to Santa">
+    <button type="submit" class="send-btn" aria-label="Send">➤</button>
+  </form>
+  <button id="micBtn" class="mic-btn" aria-label="Talk to Santa" title="Talk to Santa">
+    <svg viewBox="0 0 24 24" width="40" height="40" aria-hidden="true"><path fill="currentColor" d="M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4Zm6.3-4a.9.9 0 0 0-1.8 0 4.5 4.5 0 0 1-9 0 .9.9 0 0 0-1.8 0 6.3 6.3 0 0 0 5.4 6.2V20H9a.9.9 0 0 0 0 1.8h6a.9.9 0 0 0 0-1.8h-2.1v-2.8A6.3 6.3 0 0 0 18.3 11Z"/></svg>
+    <span class="mic-ring"></span>
+  </button>
+  <button id="stopBtn" class="small-btn" title="Stop talking" aria-label="Stop talking">⏹</button>
+</footer>
+
+<!-- settings -->
+<div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="modal-card">
+    <h2 id="settingsTitle">⚙️ Settings</h2>
+    <label for="apiKeyInput">Gemini API key</label>
+    <div class="key-row">
+      <input id="apiKeyInput" type="password" placeholder="Paste your Gemini API key here" autocomplete="off" spellcheck="false">
+      <button id="toggleKey" type="button" class="small-btn" title="Show / hide">👁</button>
+    </div>
+    <p class="hint">Get a free key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>. The key is saved only in this browser (localStorage) and is never put in the app's files.</p>
+    <label for="modelSelect">Gemini model</label>
+    <select id="modelSelect"></select>
+    <label class="check"><input type="checkbox" id="voiceToggle" checked> Santa speaks out loud</label>
+    <label for="pitchRange">Voice depth (lower = deeper Santa voice): <span id="pitchVal"></span></label>
+    <input type="range" id="pitchRange" min="0.3" max="1.2" step="0.05">
+    <p class="hint" id="voiceInfo"></p>
+    <div class="modal-actions">
+      <button id="testKeyBtn" type="button" class="btn secondary">Test key</button>
+      <button id="clearKeyBtn" type="button" class="btn secondary">Remove key</button>
+      <button id="saveSettingsBtn" type="button" class="btn primary">Save</button>
+    </div>
+    <p id="settingsMsg" class="settings-msg" aria-live="polite"></p>
+    <button id="closeSettings" class="close-x" aria-label="Close">✕</button>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
