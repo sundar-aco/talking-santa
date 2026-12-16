@@ -11,7 +11,8 @@
     lang: "talkingSanta.lang",
     model: "talkingSanta.model",
     voice: "talkingSanta.voiceOn",
-    pitch: "talkingSanta.pitch"
+    pitch: "talkingSanta.pitch",
+    online: "talkingSanta.onlineVoice"
   };
   // Tried in order. If one is retired, busy or out of quota, the next is used automatically.
   var MODELS = [
@@ -35,7 +36,8 @@
     lang: lsGet(LS.lang, "auto"),
     model: lsGet(LS.model, MODELS[0]),
     voiceOn: lsGet(LS.voice, "1") === "1",
-    pitch: parseFloat(lsGet(LS.pitch, "0.6")) || 0.6
+    pitch: parseFloat(lsGet(LS.pitch, "0.6")) || 0.6,
+    onlineVoice: lsGet(LS.online, "auto")
   };
   if (MODELS.indexOf(settings.model) === -1) settings.model = MODELS[0];
 
@@ -238,19 +240,89 @@
     var indian = ["ta", "hi", "te", "ml", "kn", "bn", "mr", "gu", "pa"];
     var missing = indian.filter(function (c) { return !pickVoice(c); }).map(shortLang);
     var s = "Voices installed: " + voices.length + ". For " + shortLang(l) + ": " + (v ? v.name : "none (subtitles will show; the default voice may not pronounce it well)") + ".";
+    s += " Languages without an installed voice use Santa's free online voice automatically.";
     if (missing.length) s += " Missing Indian voices: " + missing.join(", ") + ". Add them in Windows Settings > Time & language > Speech (Manage voices > Add voices), then restart Chrome.";
     return s;
   }
 
   var speakToken = 0;
-  function speak(text, lang, onStart, onEnd) {
-    if (!settings.voiceOn || !window.speechSynthesis || !text) {
-      onStart && onStart();
-      setTimeout(function () { onEnd && onEnd(); }, Math.min(8000, 1200 + text.length * 55));
-      return;
+  var ttsAudio = null;       // Audio element for the online voice
+  var ttsUnlocked = false;
+
+  // Called from a user click so later audio playback is allowed by the browser.
+  function unlockAudio() {
+    if (ttsUnlocked) return;
+    try {
+      if (!ttsAudio) ttsAudio = new Audio();
+      ttsAudio.muted = true;
+      var p = ttsAudio.play();
+      if (p && p.then) p.then(function () { ttsAudio.pause(); ttsAudio.muted = false; ttsUnlocked = true; }).catch(function () { ttsAudio.muted = false; });
+      else { ttsAudio.muted = false; ttsUnlocked = true; }
+    } catch (e) {}
+  }
+
+  function ttsLang(lang) {
+    var l = String(lang || "en").replace("_", "-");
+    var base = l.split("-")[0].toLowerCase();
+    if (base === "zh") return /tw|hk|hant/i.test(l) ? "zh-TW" : "zh-CN";
+    if (base === "pt") return /pt/i.test(l) && /pt-/i.test(l) ? "pt-PT" : "pt";
+    if (base === "fil") return "tl";
+    return base;
+  }
+
+  function splitChunks(text, max) {
+    var t = String(text).replace(/\s+/g, " ").trim();
+    var out = [];
+    while (t.length > max) {
+      var cut = -1;
+      var seps = [". ", "! ", "? ", "। ", ", ", "; ", ": ", " "];
+      for (var i = 0; i < seps.length && cut < 0; i++) {
+        var idx = t.lastIndexOf(seps[i], max);
+        if (idx > max * 0.3) cut = idx + seps[i].length - 1;
+      }
+      if (cut < 0) cut = max;
+      out.push(t.slice(0, cut).trim());
+      t = t.slice(cut).trim();
     }
-    var token = ++speakToken;
-    try { speechSynthesis.cancel(); } catch (e) {}
+    if (t) out.push(t);
+    return out;
+  }
+
+  function ttsUrl(chunk, lang) {
+    return "https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=" + encodeURIComponent(ttsLang(lang)) + "&q=" + encodeURIComponent(chunk);
+  }
+
+  // Free online voice (Google Translate) for languages with no installed voice, e.g. Tamil.
+  function speakOnline(text, lang, token, begin, finish, fallbackLocal) {
+    var chunks = splitChunks(text, 180);
+    if (!ttsAudio) ttsAudio = new Audio();
+    ttsAudio.referrerPolicy = "no-referrer";   // Google's TTS endpoint returns 404 when a Referer header is sent
+    var idx = 0;
+    function fail(reason) {
+      if (token !== speakToken) return;
+      console.warn("Online voice failed:", reason);
+      try { ttsAudio.pause(); } catch (e) {}
+      if (fallbackLocal) fallbackLocal(); else { begin(); setTimeout(finish, Math.min(8000, 1200 + text.length * 55)); }
+    }
+    function next() {
+      if (token !== speakToken) return;
+      if (idx >= chunks.length) { finish(); return; }
+      var url = ttsUrl(chunks[idx++], lang);
+      ttsAudio.onplaying = function () { begin(); };
+      ttsAudio.onended = next;
+      ttsAudio.onerror = function () { fail("audio error"); };
+      ttsAudio.src = url;
+      var p = ttsAudio.play();
+      if (p && p.catch) p.catch(function (e) { fail(e && e.name); });
+    }
+    next();
+  }
+
+  function speakLocal(text, lang, token, begin, finish, allowOnlineFallback) {
+    if (!window.speechSynthesis) {
+      if (allowOnlineFallback) { speakOnline(text, lang, token, begin, finish, null); return; }
+      begin(); setTimeout(finish, Math.min(8000, 1200 + text.length * 55)); return;
+    }
     var u = new SpeechSynthesisUtterance(text);
     var v = pickVoice(lang);
     if (v) u.voice = v;
@@ -258,34 +330,56 @@
     u.pitch = settings.pitch;
     u.rate = 0.92;
     u.volume = 1;
-    var started = false, ended = false;
+    var started = false;
     var keepAlive = null, safety = null, safety2 = null;
-    function finish() {
-      if (ended || token !== speakToken) return;
-      ended = true; clearInterval(keepAlive); clearTimeout(safety); clearTimeout(safety2);
-      onEnd && onEnd();
-    }
-    function begin() { if (started || token !== speakToken) return; started = true; onStart && onStart(); }
-    u.onstart = begin;
-    u.onend = finish;
+    function end() { clearInterval(keepAlive); clearTimeout(safety); clearTimeout(safety2); finish(); }
+    u.onstart = function () { started = true; begin(); };
+    u.onend = end;
     u.onerror = function (ev) {
+      var e = ev && ev.error;
+      if (e === "interrupted" || e === "canceled") { end(); return; }
+      if (allowOnlineFallback && !started) { clearInterval(keepAlive); clearTimeout(safety); clearTimeout(safety2); speakOnline(text, lang, token, begin, finish, null); return; }
       begin();
-      if (ev && ev.error && ev.error !== "interrupted" && ev.error !== "canceled") {
-        setTimeout(finish, Math.min(8000, 1200 + text.length * 55));
-      } else finish();
+      setTimeout(end, Math.min(8000, 1200 + text.length * 55));
     };
     keepAlive = setInterval(function () { try { if (speechSynthesis.speaking && !speechSynthesis.paused) { speechSynthesis.pause(); speechSynthesis.resume(); } } catch (e) {} }, 9000);
     safety = setTimeout(function () {
+      if (!started && allowOnlineFallback) {
+        try { speechSynthesis.cancel(); } catch (e) {}
+        clearInterval(keepAlive); clearTimeout(safety2);
+        speakOnline(text, lang, token, begin, finish, null);
+        return;
+      }
       begin();
-      if (!speechSynthesis.speaking) finish();
+      if (!speechSynthesis.speaking) end();
     }, 2500);
-    safety2 = setTimeout(finish, Math.min(60000, 4000 + text.length * 160));
+    safety2 = setTimeout(end, Math.min(60000, 4000 + text.length * 160));
+    try { speechSynthesis.cancel(); } catch (e) {}
     speechSynthesis.speak(u);
+  }
+
+  function speak(text, lang, onStart, onEnd) {
+    var token = ++speakToken;
+    var startedFlag = false, endedFlag = false;
+    function begin() { if (startedFlag || token !== speakToken) return; startedFlag = true; onStart && onStart(); }
+    function finish() { if (endedFlag || token !== speakToken) return; endedFlag = true; onEnd && onEnd(); }
+    if (!settings.voiceOn || !text) {
+      begin();
+      setTimeout(finish, Math.min(8000, 1200 + (text ? text.length : 0) * 55));
+      return;
+    }
+    var v = lang ? pickVoice(lang) : null;
+    var useOnline = settings.onlineVoice === "always" || (settings.onlineVoice !== "never" && lang && !v);
+    // If the online voice fails, show subtitles only (with a short talking animation).
+    function subtitlesOnly() { begin(); setTimeout(finish, Math.min(8000, 1200 + text.length * 55)); }
+    if (useOnline) speakOnline(text, lang, token, begin, finish, subtitlesOnly);
+    else speakLocal(text, lang, token, begin, finish, settings.onlineVoice !== "never" && !!lang);
   }
 
   function stopSpeaking() {
     speakToken++;
     try { window.speechSynthesis && speechSynthesis.cancel(); } catch (e) {}
+    try { if (ttsAudio) { ttsAudio.pause(); ttsAudio.onended = null; } } catch (e) {}
     setState("idle");
     clearAction();
     setStatus(idleStatus());
@@ -307,6 +401,7 @@
       return;
     }
     busy = true;
+    stopRecognition();   // don't let the mic hear Santa himself
     showHeard(text);
     setState("thinking");
     setStatus("Santa is thinking...");
@@ -325,52 +420,67 @@
         },
         function () {
           setState("idle");
-          setStatus(idleStatus());
           busy = false;
+          if (handsFree) { setStatus("Hands-free ON. Listening..."); scheduleRestart(500); }
+          else setStatus(idleStatus());
         });
     }).catch(function (err) {
       console.warn("Gemini error:", err && err.message);
       setState("idle");
       busy = false;
       showReply(friendlyError(err), true);
-      setStatus(idleStatus());
+      if (handsFree) { setStatus("Hands-free ON. Listening..."); scheduleRestart(1500); }
+      else setStatus(idleStatus());
       if (err && err.badKey) openSettings();
     });
   }
 
-  // ---------- speech recognition ----------
+  // ---------- speech recognition + hands-free ----------
   var recog = null, listening = false;
+  var handsFree = false;
+  var hfBtn = $("handsFreeBtn"), hfState = $("hfState");
+  var restartTimer = null;
 
   function recognitionLang() {
     if (settings.lang !== "auto") return settings.lang;
     return navigator.language || "en-US";
   }
 
-  function startListening() {
-    if (busy) return;
-    if (!SR) {
-      showReply("Sorry, this browser can't listen. Please use Google Chrome, or type your message below.", true);
-      typeInput.focus();
-      return;
-    }
-    if (location.protocol === "file:") {
-      showReply("The microphone only works when the page is opened as http://localhost. Please start Santa with Start-Santa.bat.", true);
-      return;
-    }
-    if (listening) { try { recog && recog.stop(); } catch (e) {} return; }
-    stopSpeaking();
+  function updateHandsFreeUI() {
+    hfBtn.classList.toggle("on", handsFree);
+    hfBtn.setAttribute("aria-pressed", handsFree ? "true" : "false");
+    hfState.textContent = handsFree ? "ON" : "OFF";
+  }
+
+  function canListen() {
+    if (!SR) { showReply("Sorry, this browser can't listen. Please use Google Chrome, or type your message below.", true); typeInput.focus(); return false; }
+    if (location.protocol === "file:") { showReply("The microphone only works when the page is opened as http://localhost. Please start Santa with Start-Santa.bat.", true); return false; }
+    return true;
+  }
+
+  function scheduleRestart(delay) {
+    if (!handsFree) return;
+    clearTimeout(restartTimer);
+    restartTimer = setTimeout(function () {
+      if (handsFree && !busy && !listening) startRecognition();
+    }, delay || 350);
+  }
+
+  function startRecognition() {
+    if (busy || listening) return;
+    var finalText = "";
+    var fatal = false;
     recog = new SR();
     recog.lang = recognitionLang();
     recog.interimResults = true;
     recog.continuous = false;
     recog.maxAlternatives = 1;
-    var finalText = "";
     recog.onstart = function () {
       listening = true;
       micBtn.classList.add("listening");
       setState("listening");
-      setStatus("Listening... speak now (" + (settings.lang === "auto" ? "Auto: " : "") + langName(recog.lang) + ")");
-      showHeard("");
+      setStatus((handsFree ? "Hands-free ON. " : "") + "Listening... speak now (" + (settings.lang === "auto" ? "Auto: " : "") + langName(recog.lang) + ")");
+      if (!handsFree) showHeard("");
     };
     recog.onresult = function (ev) {
       var interim = "";
@@ -382,30 +492,76 @@
     };
     recog.onerror = function (ev) {
       var e = ev.error;
-      if (e === "not-allowed" || e === "service-not-allowed") showReply("Microphone permission was blocked. Click the lock or mic icon in Chrome's address bar and allow the microphone.", true);
-      else if (e === "no-speech") setStatus("Santa didn't hear anything. Tap the mic and try again.");
-      else if (e === "network") showReply("Speech recognition needs an internet connection in Chrome.", true);
-      else if (e !== "aborted") setStatus("Sorry, Santa couldn't hear that (" + e + "). Try again.");
+      if (e === "not-allowed" || e === "service-not-allowed") {
+        fatal = true;
+        showReply("Microphone permission was blocked. Click the lock or mic icon in Chrome's address bar and allow the microphone.", true);
+        if (handsFree) { handsFree = false; updateHandsFreeUI(); }
+      }
+      else if (e === "no-speech") { if (!handsFree) setStatus("Santa didn't hear anything. Tap the mic and try again."); }
+      else if (e === "network") { if (!handsFree) showReply("Speech recognition needs an internet connection in Chrome.", true); }
+      else if (e !== "aborted") { if (!handsFree) setStatus("Sorry, Santa couldn't hear that (" + e + "). Try again."); }
     };
     recog.onend = function () {
       listening = false;
       micBtn.classList.remove("listening");
-      if (finalText.trim()) handleUserText(finalText);
-      else if (state === "listening") { setState("idle"); if (/Listening/.test(statusEl.textContent)) setStatus(idleStatus()); }
+      if (finalText.trim()) { handleUserText(finalText); return; }
+      if (state === "listening") setState("idle");
+      if (handsFree && !fatal) { setStatus("Hands-free ON. Listening..."); scheduleRestart(400); }
+      else if (/Listening/.test(statusEl.textContent)) setStatus(idleStatus());
     };
-    try { recog.start(); } catch (e) { listening = false; }
+    try { recog.start(); } catch (e) { listening = false; scheduleRestart(800); }
+  }
+
+  function stopRecognition() {
+    clearTimeout(restartTimer);
+    if (recog) { try { recog.onend = null; recog.abort(); } catch (e) {} }
+    listening = false;
+    micBtn.classList.remove("listening");
+  }
+
+  function startListening() {
+    unlockAudio();
+    if (busy) return;
+    if (!canListen()) return;
+    if (listening) { try { recog && recog.stop(); } catch (e) {} return; }
+    stopSpeaking();
+    startRecognition();
+  }
+
+  function toggleHandsFree() {
+    unlockAudio();
+    if (!handsFree) {
+      if (!canListen()) return;
+      handsFree = true;
+      updateHandsFreeUI();
+      setStatus("Hands-free ON. Listening...");
+      if (!busy && !listening) { stopSpeaking(); startRecognition(); }
+    } else {
+      handsFree = false;
+      updateHandsFreeUI();
+      stopRecognition();
+      if (!busy) { setState("idle"); setStatus(idleStatus()); }
+    }
   }
 
   micBtn.addEventListener("click", startListening);
   santaWrap.addEventListener("click", startListening);
   santaWrap.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); startListening(); } });
-  stopBtn.addEventListener("click", function () { if (listening && recog) { try { recog.abort(); } catch (e) {} } stopSpeaking(); });
+  hfBtn.addEventListener("click", toggleHandsFree);
+  stopBtn.addEventListener("click", function () {
+    if (handsFree) { handsFree = false; updateHandsFreeUI(); }
+    stopRecognition();
+    stopSpeaking();
+    busy = false;
+  });
 
   typeForm.addEventListener("submit", function (e) {
     e.preventDefault();
     var t = typeInput.value;
     if (!t.trim() || busy) return;
     typeInput.value = "";
+    unlockAudio();
+    stopRecognition();
     stopSpeaking();
     handleUserText(t);
   });
@@ -420,7 +576,8 @@
   // ---------- settings modal ----------
   var modal = $("settingsModal"), keyInput = $("apiKeyInput"), modelSelect = $("modelSelect"),
       voiceToggle = $("voiceToggle"), pitchRange = $("pitchRange"), pitchVal = $("pitchVal"),
-      settingsMsg = $("settingsMsg"), voiceInfo = $("voiceInfo");
+      settingsMsg = $("settingsMsg"), voiceInfo = $("voiceInfo"),
+      onlineVoiceSelect = $("onlineVoiceSelect");
 
   MODELS.forEach(function (m) { var o = document.createElement("option"); o.value = m; o.textContent = m; modelSelect.appendChild(o); });
 
@@ -428,6 +585,7 @@
     keyInput.value = settings.key;
     modelSelect.value = settings.model;
     voiceToggle.checked = settings.voiceOn;
+    onlineVoiceSelect.value = settings.onlineVoice;
     pitchRange.value = settings.pitch;
     pitchVal.textContent = settings.pitch.toFixed(2);
     settingsMsg.textContent = "";
@@ -447,6 +605,8 @@
     settings.key = keyInput.value.trim();
     settings.model = modelSelect.value;
     settings.voiceOn = voiceToggle.checked;
+    settings.onlineVoice = onlineVoiceSelect.value || "auto";
+    lsSet(LS.online, settings.onlineVoice);
     settings.pitch = parseFloat(pitchRange.value) || 0.6;
     if (settings.key) lsSet(LS.key, settings.key); else lsDel(LS.key);
     lsSet(LS.model, settings.model);
@@ -479,5 +639,5 @@
     setTimeout(function () { if (!settings.key) openSettings(); }, 800);
   }
 
-  window.TalkingSanta = { parseSantaJson: parseSantaJson, playAction: playAction, setState: setState, pickVoice: pickVoice, handleUserText: handleUserText };
+  window.TalkingSanta = { speak: speak, toggleHandsFree: toggleHandsFree, isHandsFree: function () { return handsFree; }, ttsUrl: ttsUrl, splitChunks: splitChunks, parseSantaJson: parseSantaJson, playAction: playAction, setState: setState, pickVoice: pickVoice, handleUserText: handleUserText };
 })();
