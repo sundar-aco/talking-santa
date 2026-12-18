@@ -11,10 +11,16 @@
 </head>
 <body>
 <canvas id="snow" aria-hidden="true"></canvas>
+<canvas id="fxCanvas" aria-hidden="true"></canvas>
+<div class="lights" id="lights" aria-hidden="true"></div>
 
 <header class="topbar">
   <div class="brand"><span class="brand-star">★</span> Talking Santa</div>
   <div class="top-controls">
+    <div class="countdown" id="countdown" title="Time until Christmas"><span class="cd-icon" aria-hidden="true">🎄</span><span id="cdText">…</span></div>
+    <button id="kidBadge" class="kid-badge" title="Who's talking to Santa?">🧒 <span id="kidBadgeText">Add name</span></button>
+    <button id="musicBtn" class="icon-btn small-icon" aria-pressed="false" title="Background music" aria-label="Background music">🎵</button>
+    <button id="sfxBtn" class="icon-btn small-icon" aria-pressed="true" title="Sound effects" aria-label="Sound effects">🔔</button>
     <label class="lang-wrap" for="langSelect">
       <span class="sr-only">Language</span>
       <select id="langSelect" title="Language">
@@ -81,6 +87,16 @@
     </div>
   </div>
 
+  <nav class="magic" id="magicBar" aria-label="Santa's magic buttons">
+    <button class="magic-btn m-story" id="storyBtn"><span class="mb-icon" aria-hidden="true">📖</span><span class="mb-text">Story</span></button>
+    <button class="magic-btn m-scan" id="scanBtn"><span class="mb-icon" aria-hidden="true">🔍</span><span class="mb-text">Nice List</span></button>
+    <button class="magic-btn m-joke" id="jokeBtn"><span class="mb-icon" aria-hidden="true">😄</span><span class="mb-text">Joke</span></button>
+    <button class="magic-btn m-song" id="songBtn"><span class="mb-icon" aria-hidden="true">🎶</span><span class="mb-text">Song</span></button>
+    <button class="magic-btn m-wish" id="wishBtn"><span class="mb-icon" aria-hidden="true">📜</span><span class="mb-text">Wishlist</span></button>
+    <button class="magic-btn m-cert" id="certBtn"><span class="mb-icon" aria-hidden="true">🏅</span><span class="mb-text">Certificate</span></button>
+    <button class="magic-btn m-game" id="gameBtn"><span class="mb-icon" aria-hidden="true">🎁</span><span class="mb-text">Game</span></button>
+  </nav>
+
   <div class="status" id="status" aria-live="polite">Tap the mic or Santa to talk</div>
 
   <div class="subtitles" id="subtitles" aria-live="polite">
@@ -125,6 +141,13 @@
     </select>
     <label for="pitchRange">Voice depth (lower = deeper Santa voice): <span id="pitchVal"></span></label>
     <input type="range" id="pitchRange" min="0.3" max="1.2" step="0.05">
+    <p class="hint tip" id="edgeTip">Tip: For the most natural male Tamil voice ("Microsoft Valluvar Online (Natural)") and other male Indian-language voices (Hindi, Telugu, Malayalam, Kannada), open this page in Microsoft Edge.</p>
+    <h3 class="settings-sub">🧒 Child</h3>
+    <div class="kid-row">
+      <div><label for="kidNameSettings">Child's name</label><input id="kidNameSettings" type="text" maxlength="30" placeholder="e.g. Anu"></div>
+      <div><label for="kidAgeSettings">Age</label><input id="kidAgeSettings" type="number" min="1" max="17" placeholder="e.g. 6"></div>
+    </div>
+    <p class="hint">Santa greets your child by name, and stories and jokes match their age.</p>
     <p class="hint" id="voiceInfo"></p>
     <div class="modal-actions">
       <button id="testKeyBtn" type="button" class="btn secondary">Test key</button>
@@ -136,6 +159,110 @@
   </div>
 </div>
 
+<!-- v3 overlays -->
+<div id="kidModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="kidTitle">
+  <div class="modal-card kid-card">
+    <h2 id="kidTitle">🧒 Who's talking to Santa?</h2>
+    <p class="hint">Tell Santa who you are, so he can say hello by name!</p>
+    <form id="kidForm" autocomplete="off">
+      <label for="kidNameInput">My name is</label>
+      <input id="kidNameInput" type="text" maxlength="30" placeholder="Your name">
+      <label for="kidAgeInput">I am … years old</label>
+      <input id="kidAgeInput" type="number" min="1" max="17" placeholder="Your age">
+      <div class="modal-actions">
+        <button type="button" id="kidSkipBtn" class="btn secondary">Maybe later</button>
+        <button type="submit" class="btn primary">🎅 Meet Santa</button>
+      </div>
+    </form>
+    <button id="closeKid" class="close-x" aria-label="Close">✕</button>
+  </div>
+</div>
+
+<div id="scanModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="scanTitle">
+  <div class="modal-card scan-card">
+    <h2 id="scanTitle">🔍 Naughty or Nice Scanner</h2>
+    <div class="scanner" id="scanner">
+      <div class="scan-name" id="scanName">Scanning…</div>
+      <div class="scan-beam" id="scanBeam" aria-hidden="true"></div>
+      <div class="meter" aria-hidden="true">
+        <div class="meter-arc"></div>
+        <div class="meter-labels"><span>Naughty</span><span>Maybe</span><span>Nice</span></div>
+        <div class="needle" id="needle"></div>
+        <div class="needle-pin"></div>
+      </div>
+      <div class="scan-result" id="scanResult" aria-live="polite"></div>
+    </div>
+    <div class="modal-actions">
+      <button id="scanAgainBtn" class="btn secondary">Scan again</button>
+      <button id="scanCloseBtn" class="btn primary">Close</button>
+    </div>
+    <button id="closeScan" class="close-x" aria-label="Close">✕</button>
+  </div>
+</div>
+
+<div id="songBar" class="song-bar hidden" role="region" aria-label="Santa's song">
+  <div class="song-head"><span id="songTitle">🎶 Jingle Bells</span>
+    <button id="songSwitchBtn" class="small-btn song-btn" title="Next song">⏭ Next song</button>
+    <button id="songStopBtn" class="small-btn song-btn" title="Stop song">⏹ Stop</button>
+  </div>
+  <div class="song-lyrics" id="songLyrics" aria-live="polite"></div>
+</div>
+
+<div id="wishModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="wishTitle">
+  <div class="modal-card wish-card">
+    <h2 id="wishTitle">📜 <span id="wishOwner">Santa's</span> Wishlist</h2>
+    <form id="wishForm" class="wish-form" autocomplete="off">
+      <input id="wishInput" type="text" maxlength="60" placeholder="Add a gift you want…" aria-label="Add a gift">
+      <button type="submit" class="btn primary">Add</button>
+    </form>
+    <div class="wish-quick" id="wishQuick" aria-label="Quick gift ideas"></div>
+    <ul class="wish-list" id="wishList"></ul>
+    <p class="hint" id="wishEmpty">The wishlist is empty. Add a gift, or tell Santa "I want a bicycle"!</p>
+    <div class="modal-actions">
+      <button id="wishCopyBtn" class="btn secondary">📋 Copy / Share</button>
+      <button id="wishImgBtn" class="btn secondary">🖼 Save picture</button>
+      <button id="wishTxtBtn" class="btn secondary">⬇ Text file</button>
+      <button id="wishCloseBtn" class="btn primary">Close</button>
+    </div>
+    <p class="settings-msg" id="wishMsg" aria-live="polite"></p>
+    <button id="closeWish" class="close-x" aria-label="Close">✕</button>
+  </div>
+</div>
+
+<div id="certModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="certTitle">
+  <div class="modal-card cert-card">
+    <h2 id="certTitle">🏅 Official Nice List Certificate</h2>
+    <canvas id="certCanvas" width="1600" height="1131" aria-label="Nice List certificate preview"></canvas>
+    <div class="modal-actions">
+      <button id="certDownloadBtn" class="btn primary">⬇ Download certificate</button>
+      <button id="certCloseBtn" class="btn secondary">Close</button>
+    </div>
+    <button id="closeCert" class="close-x" aria-label="Close">✕</button>
+  </div>
+</div>
+
+<div id="gameOverlay" class="game-overlay hidden" role="dialog" aria-modal="true" aria-label="Catch the Falling Gifts">
+  <div class="game-box">
+    <div class="game-hud">
+      <span>🎁 Score: <b id="gameScore">0</b></span>
+      <span>⏱ <b id="gameTime">40</b>s</span>
+      <span id="gameLives">❤️❤️❤️</span>
+      <button id="gameCloseBtn" class="small-btn" aria-label="Close game">✕</button>
+    </div>
+    <canvas id="gameCanvas" width="600" height="800"></canvas>
+    <div class="game-start" id="gameStart">
+      <div class="game-panel">
+        <h2 id="gamePanelTitle">🎁 Catch the Falling Gifts!</h2>
+        <p id="gamePanelText">Move the sleigh with your finger, mouse or arrow keys. Catch gifts and candy canes, dodge snowballs and coal!</p>
+        <button id="gameStartBtn" class="btn primary big">▶ Start</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
 <script src="app.js"></script>
+<script src="fun.js"></script>
 </body>
 </html>

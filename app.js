@@ -74,8 +74,10 @@
   // ---------- Santa states ----------
   var state = "idle";
   var actionTimer = null;
+  function emit(name, detail) { try { document.dispatchEvent(new CustomEvent(name, { detail: detail })); } catch (e) {} }
   function setState(s) {
     state = s;
+    emit("santa:state", s);
     santaWrap.classList.remove("state-idle", "state-listening", "state-thinking", "state-talking");
     santaWrap.classList.add("state-" + s);
   }
@@ -88,6 +90,7 @@
     clearAction();
     void santaWrap.offsetWidth;
     santaWrap.classList.add("act-" + a);
+    emit("santa:action", a);
     actionTimer = setTimeout(clearAction, ACTION_MS[a]);
   }
   function setStatus(t) { statusEl.textContent = t; }
@@ -132,7 +135,8 @@
     var lang = typeof obj.lang === "string" ? obj.lang.trim() : "";
     var action = typeof obj.action === "string" ? obj.action.trim().toLowerCase() : "none";
     if (ACTIONS.indexOf(action) === -1) action = "none";
-    return { reply: reply || "Ho ho ho!", lang: lang, action: action };
+    return { reply: reply || "Ho ho ho!", lang: lang, action: action,
+      answer: typeof obj.answer === "string" ? obj.answer.trim() : "", riddle: obj.riddle === true };
   }
 
   function modelOrder() {
@@ -141,13 +145,23 @@
     return list;
   }
 
-  function callGemini(userText, keyOverride) {
+  // v3 hook: fun.js sets this to describe the child (name, age) to Gemini.
+  var kidInfo = function () { return ""; };
+  function systemPrompt(extra) {
+    var k = "";
+    try { k = kidInfo() || ""; } catch (e) {}
+    return SYSTEM_PROMPT + (k ? " " + k : "") + (extra ? " " + extra : "");
+  }
+
+  function callGemini(userText, keyOverride, opts) {
+    opts = opts || {};
     var key = keyOverride || settings.key;
     var fallbackLang = settings.lang !== "auto" ? langName(settings.lang) : (navigator.language || "en-US");
-    var contents = history.slice(-8).map(function (h) { return { role: h.role, parts: [{ text: h.text }] }; });
-    contents.push({ role: "user", parts: [{ text: "Fallback language if unclear: " + fallbackLang + "\nUser says: " + userText }] });
+    var contents = [];
+    if (!opts.noHistory) contents = contents.concat(history.slice(-8).map(function (h) { return { role: h.role, parts: [{ text: h.text }] }; }));
+    contents.push({ role: "user", parts: [{ text: "Fallback language if unclear: " + fallbackLang + "\n" + (opts.label || "User says") + ": " + userText }] });
     var body = {
-      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      systemInstruction: { parts: [{ text: systemPrompt(opts.system) }] },
       contents: contents,
       generationConfig: {
         responseMimeType: "application/json",
@@ -160,8 +174,8 @@
           },
           required: ["reply", "lang", "action"]
         },
-        temperature: 0.8,
-        maxOutputTokens: 1024
+        temperature: opts.temperature || 0.8,
+        maxOutputTokens: opts.maxTokens || 1024
       }
     };
     var models = modelOrder();
@@ -218,15 +232,82 @@
     speechSynthesis.onvoiceschanged = loadVoices;
   }
 
-  function pickVoice(lang) {
+  // Male voice names (Microsoft / Google / Apple) and female names, used to make Santa sound male.
+  var MALE_BY_LANG = {
+    ta: ["valluvar"], hi: ["madhur"], te: ["mohan"], ml: ["midhun"], kn: ["gagan"],
+    en: ["guy", "david", "mark", "ravi", "prabhat", "ryan", "george", "thomas", "christopher", "eric", "roger", "steffan", "google uk english male"],
+    bn: ["bashkar"], mr: ["manohar"], gu: ["niranjan"], ur: ["salman"], pa: [],
+    es: ["alvaro", "jorge", "pablo", "raul"], fr: ["henri", "claude", "jerome"], de: ["conrad", "killian", "stefan"],
+    it: ["diego", "lisandro"], pt: ["antonio", "donato"], ru: ["dmitry"], ja: ["keita"], ko: ["injoon"],
+    zh: ["yunxi", "yunjian", "yunyang"], ar: ["hamed", "shakir"], nl: ["maarten"], pl: ["marek"], tr: ["ahmet"]
+  };
+  var FEMALE_NAMES = ["female", "woman", "zira", "heera", "susan", "hazel", "linda", "catherine", "samantha", "karen", "victoria", "moira", "tessa", "fiona",
+    "aria", "jenny", "michelle", "ana", "emma", "libby", "sonia", "maisie", "clara", "natasha",
+    "pallavi", "swara", "kalpana", "shruti", "sapna", "sobhana", "ananya", "kajal", "tanishaa", "aarti", "kavya",
+    "google हिन्दी", "lekha", "veena", "heera"];
+  function nameHas(name, word) {
+    var n = " " + name.toLowerCase().replace(/[^a-z\u0900-\u0dff]+/g, " ") + " ";
+    return n.indexOf(" " + word + " ") !== -1 || (word.indexOf(" ") !== -1 && n.indexOf(word) !== -1);
+  }
+  function isFemaleVoice(v) {
+    var n = (v.name || "").toLowerCase();
+    if (/\bmale\b/.test(n) && !/female/.test(n)) return false;
+    return FEMALE_NAMES.some(function (f) { return nameHas(n, f); });
+  }
+  if (MALE_BY_LANG.en.indexOf("andrew") === -1) MALE_BY_LANG.en.push("andrew");
+  // Score a voice for Santa: higher = better (male voices score much higher than female ones).
+  function scoreVoice(v, lang) {
+    if (!v || !lang) return -1000;
+    var want = lang.toLowerCase().replace("_", "-"), base = want.split("-")[0];
+    var vl = (v.lang || "").toLowerCase().replace("_", "-");
+    if (vl.split("-")[0] !== base) return -500;
+    var score = 0;
+    if (vl === want) score += 5;
+    if (isFemaleVoice(v)) score -= 100;
+    else if (isMaleVoice(v, base)) score += 100;
+    if (/natural|online|neural/i.test(v.name || "")) score += 10;
+    return score;
+  }
+  function isMaleVoice(v, base) {
+    var n = (v.name || "").toLowerCase();
+    if (isFemaleVoice(v)) return false;
+    if (/\bmale\b/.test(n)) return true;
+    var list = MALE_BY_LANG[base] || [];
+    return list.some(function (m) { return nameHas(n, m); });
+  }
+  function voicesForLang(lang) {
     if (!voices.length) loadVoices();
-    if (!voices.length || !lang) return null;
+    if (!voices.length || !lang) return [];
     var want = lang.toLowerCase().replace("_", "-");
     var base = want.split("-")[0];
-    var exact = voices.filter(function (v) { return v.lang && v.lang.toLowerCase().replace("_", "-") === want; });
-    if (exact.length) return exact[0];
     var same = voices.filter(function (v) { return v.lang && v.lang.toLowerCase().replace("_", "-").split("-")[0] === base; });
-    return same.length ? same[0] : null;
+    // exact locale first
+    same.sort(function (a, b) {
+      var ea = a.lang.toLowerCase().replace("_", "-") === want ? 0 : 1;
+      var eb = b.lang.toLowerCase().replace("_", "-") === want ? 0 : 1;
+      return ea - eb;
+    });
+    return same;
+  }
+  // Best male voice for the language, or null.
+  function pickMaleVoice(lang) {
+    if (!lang) return null;
+    var base = lang.toLowerCase().split(/[-_]/)[0];
+    var list = voicesForLang(lang).filter(function (v) { return isMaleVoice(v, base); });
+    if (!list.length) return null;
+    // prefer "Natural"/"Online" neural voices, then known male names
+    list.sort(function (a, b) { return scoreVoice(b, lang) - scoreVoice(a, lang); });
+    return list[0];
+  }
+  // Any voice for the language (may be female). Kept for status display.
+  function pickVoice(lang) {
+    var m = pickMaleVoice(lang);
+    if (m) return m;
+    var list = voicesForLang(lang).slice();
+    if (!list.length) return null;
+    // no male voice: still prefer the least "female" option (unknown voices beat known female ones)
+    list.sort(function (a, b) { return scoreVoice(b, lang) - scoreVoice(a, lang); });
+    return list[0];
   }
 
   function shortLang(l) { return langName(l).split(" (")[0]; }
@@ -236,10 +317,11 @@
     loadVoices();
     if (!voices.length) return "No voices found yet in this browser.";
     var l = lang && lang !== "auto" ? lang : "en";
-    var v = pickVoice(l);
+    var v = pickMaleVoice(l);
+    var any = pickVoice(l);
     var indian = ["ta", "hi", "te", "ml", "kn", "bn", "mr", "gu", "pa"];
     var missing = indian.filter(function (c) { return !pickVoice(c); }).map(shortLang);
-    var s = "Voices installed: " + voices.length + ". For " + shortLang(l) + ": " + (v ? v.name : "none (subtitles will show; the default voice may not pronounce it well)") + ".";
+    var s = "Voices installed: " + voices.length + ". For " + shortLang(l) + ": " + (v ? "male voice " + v.name : (any ? "no male voice (using Santa's deeper online voice)" : "no installed voice (using Santa's deeper online voice)")) + ".";
     s += " Languages without an installed voice use Santa's free online voice automatically.";
     if (missing.length) s += " Missing Indian voices: " + missing.join(", ") + ". Add them in Windows Settings > Time & language > Speech (Manage voices > Add voices), then restart Chrome.";
     return s;
@@ -292,6 +374,23 @@
     return "https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=" + encodeURIComponent(ttsLang(lang)) + "&q=" + encodeURIComponent(chunk);
   }
 
+  // Make the (female) Google online voice sound like an older man: play slower with pitch kept
+  // tied to speed (preservesPitch = false), so it becomes deeper. Depth slider controls how deep.
+  function onlineRate() {
+    // settings.pitch 0.6 (default) -> 0.83; 0.3 -> 0.74; 1.2 -> 1.0
+    var r = 0.65 + settings.pitch * 0.3;
+    return Math.max(0.7, Math.min(1.0, r));
+  }
+  function applyDeepVoice(a) {
+    try {
+      a.preservesPitch = false;
+      a.webkitPreservesPitch = false;
+      a.mozPreservesPitch = false;
+      a.playbackRate = onlineRate();
+      a.defaultPlaybackRate = onlineRate();
+    } catch (e) {}
+  }
+
   // Free online voice (Google Translate) for languages with no installed voice, e.g. Tamil.
   function speakOnline(text, lang, token, begin, finish, fallbackLocal) {
     var chunks = splitChunks(text, 180);
@@ -311,6 +410,7 @@
       ttsAudio.onplaying = function () { begin(); };
       ttsAudio.onended = next;
       ttsAudio.onerror = function () { fail("audio error"); };
+      applyDeepVoice(ttsAudio);
       ttsAudio.src = url;
       var p = ttsAudio.play();
       if (p && p.catch) p.catch(function (e) { fail(e && e.name); });
@@ -324,7 +424,7 @@
       begin(); setTimeout(finish, Math.min(8000, 1200 + text.length * 55)); return;
     }
     var u = new SpeechSynthesisUtterance(text);
-    var v = pickVoice(lang);
+    var v = pickMaleVoice(lang) || pickVoice(lang);
     if (v) u.voice = v;
     if (lang) u.lang = v ? v.lang : lang;
     u.pitch = settings.pitch;
@@ -362,13 +462,13 @@
     var token = ++speakToken;
     var startedFlag = false, endedFlag = false;
     function begin() { if (startedFlag || token !== speakToken) return; startedFlag = true; onStart && onStart(); }
-    function finish() { if (endedFlag || token !== speakToken) return; endedFlag = true; onEnd && onEnd(); }
+    function finish() { if (endedFlag || token !== speakToken) return; endedFlag = true; onEnd && onEnd(); emit("santa:speakend", text); }
     if (!settings.voiceOn || !text) {
       begin();
       setTimeout(finish, Math.min(8000, 1200 + (text ? text.length : 0) * 55));
       return;
     }
-    var v = lang ? pickVoice(lang) : null;
+    var v = lang ? pickMaleVoice(lang) : null;
     var useOnline = settings.onlineVoice === "always" || (settings.onlineVoice !== "never" && lang && !v);
     // If the online voice fails, show subtitles only (with a short talking animation).
     function subtitlesOnly() { begin(); setTimeout(finish, Math.min(8000, 1200 + text.length * 55)); }
@@ -378,6 +478,7 @@
 
   function stopSpeaking() {
     speakToken++;
+    emit("santa:stop");
     try { window.speechSynthesis && speechSynthesis.cancel(); } catch (e) {}
     try { if (ttsAudio) { ttsAudio.pause(); ttsAudio.onended = null; } } catch (e) {}
     setState("idle");
@@ -393,6 +494,9 @@
   function handleUserText(text) {
     text = String(text || "").trim();
     if (!text) { setState("idle"); setStatus(idleStatus()); return; }
+    if (window.SantaFun && window.SantaFun.beforeUserText) {
+      try { if (window.SantaFun.beforeUserText(text)) return; } catch (e) { console.warn(e); }
+    }
     if (!settings.key) {
       showHeard(text);
       showReply("Please add your free Gemini API key first: tap the gear at the top right.", true);
@@ -639,5 +743,11 @@
     setTimeout(function () { if (!settings.key) openSettings(); }, 800);
   }
 
-  window.TalkingSanta = { speak: speak, toggleHandsFree: toggleHandsFree, isHandsFree: function () { return handsFree; }, ttsUrl: ttsUrl, splitChunks: splitChunks, parseSantaJson: parseSantaJson, playAction: playAction, setState: setState, pickVoice: pickVoice, handleUserText: handleUserText };
+  window.TalkingSanta = { speak: speak, stopSpeaking: stopSpeaking, callGemini: callGemini, friendlyError: friendlyError,
+    getSettings: function () { return settings; }, getState: function () { return state; }, isBusy: function () { return busy; },
+    setBusy: function (b) { busy = !!b; }, isListening: function () { return listening; }, stopRecognition: stopRecognition,
+    scheduleRestart: scheduleRestart, isHandsFree: function () { return handsFree; }, showReply: showReply, showHeard: showHeard,
+    setStatus: setStatus, idleStatus: idleStatus, openSettings: openSettings, setKidInfo: function (fn) { kidInfo = fn; },
+    scoreVoice: scoreVoice, setVoices: function (list) { voices = list || []; }, getVoices: function () { return voices; },
+    langName: langName, emit: emit, pickMaleVoice: pickMaleVoice, onlineRate: onlineRate, getAudio: function () { return ttsAudio; }, toggleHandsFree: toggleHandsFree, isHandsFree: function () { return handsFree; }, ttsUrl: ttsUrl, splitChunks: splitChunks, parseSantaJson: parseSantaJson, playAction: playAction, setState: setState, pickVoice: pickVoice, handleUserText: handleUserText };
 })();
