@@ -27,12 +27,27 @@
   var ACTION_MS = { wave: 2500, laugh: 2700, nod: 1900, dance: 3400 };
   var BT = String.fromCharCode(96);
 
-  function lsGet(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
-  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
-  function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  // Storage: localStorage, with an in-memory fallback when the browser blocks it
+  // (e.g. Safari Private Browsing). Values saved here still work for this visit.
+  var memStore = {}, storageBlocked = false;
+  function lsGet(k, d) {
+    if (Object.prototype.hasOwnProperty.call(memStore, k)) return memStore[k] === null ? d : memStore[k];
+    try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { storageBlocked = true; return d; }
+  }
+  function lsSet(k, v) {
+    v = String(v);
+    try { localStorage.setItem(k, v); delete memStore[k]; return true; }
+    catch (e) { storageBlocked = true; memStore[k] = v; return false; }
+  }
+  function lsDel(k) {
+    try { localStorage.removeItem(k); delete memStore[k]; }
+    catch (e) { storageBlocked = true; memStore[k] = null; }
+  }
+  // Pasted keys from phones often carry spaces, newlines, quotes or zero-width characters.
+  function cleanKey(k) { return String(k || "").replace(/[\s\u200b-\u200d\ufeff"'`]/g, ""); }
 
   var settings = {
-    key: lsGet(LS.key, ""),
+    key: cleanKey(lsGet(LS.key, "")),
     lang: lsGet(LS.lang, "auto"),
     model: lsGet(LS.model, MODELS[0]),
     voiceOn: lsGet(LS.voice, "1") === "1",
@@ -332,13 +347,33 @@
   var ttsUnlocked = false;
 
   // Called from a user click so later audio playback is allowed by the browser.
+  var SILENT_WAV = "data:audio/wav;base64,UklGRiQAAABXQVZFZmZmIBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=";
+  var speechPrimed = false;
+  function primeSpeech() {
+    if (speechPrimed || !window.speechSynthesis) return;
+    try {
+      var u = new SpeechSynthesisUtterance(" ");
+      u.volume = 0;
+      speechSynthesis.speak(u);
+      speechPrimed = true;
+    } catch (e) {}
+  }
   function unlockAudio() {
+    primeSpeech();
     if (ttsUnlocked) return;
     try {
+      // Unlock the SAME <audio> element that later plays Santa's online voice, by playing a
+      // silent clip inside the tap. Never touch it while Santa's voice is playing or loading.
       if (!ttsAudio) ttsAudio = new Audio();
+      if (ttsAudio.src && ttsAudio.src.indexOf("data:audio/wav") !== 0) { ttsUnlocked = true; return; }
+      if (!ttsAudio.paused && ttsAudio.src) return;   // silent unlock already running
+      ttsAudio.src = SILENT_WAV; ttsAudio.referrerPolicy = "no-referrer";
       ttsAudio.muted = true;
       var p = ttsAudio.play();
-      if (p && p.then) p.then(function () { ttsAudio.pause(); ttsAudio.muted = false; ttsUnlocked = true; }).catch(function () { ttsAudio.muted = false; });
+      if (p && p.then) p.then(function () {
+        if (ttsAudio.src.indexOf("data:audio/wav") === 0) ttsAudio.pause();
+        ttsAudio.muted = false; ttsUnlocked = true;
+      }).catch(function () { ttsAudio.muted = false; });
       else { ttsAudio.muted = false; ttsUnlocked = true; }
     } catch (e) {}
   }
@@ -455,7 +490,12 @@
     }, 2500);
     safety2 = setTimeout(end, Math.min(60000, 4000 + text.length * 160));
     try { speechSynthesis.cancel(); } catch (e) {}
-    speechSynthesis.speak(u);
+    if (IS_IOS) {
+      // iPhone/iPad: speaking in the same tick as cancel() is sometimes dropped silently.
+      setTimeout(function () { if (token === speakToken) { try { speechSynthesis.speak(u); } catch (e) {} } }, 80);
+    } else {
+      speechSynthesis.speak(u);
+    }
   }
 
   function speak(text, lang, onStart, onEnd) {
@@ -486,22 +526,32 @@
     setStatus(idleStatus());
   }
 
+  var IS_IOS = /iP(hone|ad|od)/.test(navigator.platform || "") || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ||
+               (/iPhone|iPad|iPod/.test(navigator.userAgent));
+  ["pointerdown", "touchend", "keydown"].forEach(function (ev) { window.addEventListener(ev, unlockAudio, { passive: true, capture: true }); });
+
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   function idleStatus() { return SR ? "Tap the mic or Santa to talk" : "Type a message to Santa below"; }
 
   // ---------- main turn ----------
   var busy = false;
-  function handleUserText(text) {
+  // source: "typed" (user pressed send), "voice" (user tapped the mic), "handsfree" (automatic listening)
+  function handleUserText(text, source) {
     text = String(text || "").trim();
+    source = source || "typed";
     if (!text) { setState("idle"); setStatus(idleStatus()); return; }
     if (window.SantaFun && window.SantaFun.beforeUserText) {
       try { if (window.SantaFun.beforeUserText(text)) return; } catch (e) { console.warn(e); }
     }
     if (!settings.key) {
       showHeard(text);
-      showReply("Please add your free Gemini API key first: tap the gear at the top right.", true);
+      showReply("Please add your free Gemini API key first: tap the gear ⚙️ at the top right.", true);
       setState("idle");
-      openSettings();
+      if (handsFree) turnOffHandsFree();
+      // Open Settings only when the user deliberately tried to chat (typed, or tapped the mic).
+      // Never pop it up from automatic hands-free listening.
+      if (source !== "handsfree") openSettings();
+      else setStatus(idleStatus());
       return;
     }
     busy = true;
@@ -533,9 +583,15 @@
       setState("idle");
       busy = false;
       showReply(friendlyError(err), true);
+      if (err && err.badKey) {
+        // The key was rejected. Do NOT keep re-opening Settings (that caused a popup loop
+        // when hands-free kept listening and Santa heard his own voice or background noise).
+        if (handsFree) turnOffHandsFree();
+        setStatus("Gemini key not accepted. Tap the gear ⚙️ to check it.");
+        return;
+      }
       if (handsFree) { setStatus("Hands-free ON. Listening..."); scheduleRestart(1500); }
       else setStatus(idleStatus());
-      if (err && err.badKey) openSettings();
     });
   }
 
@@ -557,7 +613,7 @@
   }
 
   function canListen() {
-    if (!SR) { showReply("Sorry, this browser can't listen. Please use Google Chrome, or type your message below.", true); typeInput.focus(); return false; }
+    if (!SR) { showReply("Sorry, this browser can't listen to the microphone. Please use Google Chrome, Microsoft Edge or Safari, or type your message below.", true); typeInput.focus(); return false; }
     if (location.protocol === "file:") { showReply("The microphone only works when the page is opened as http://localhost. Please start Santa with Start-Santa.bat.", true); return false; }
     return true;
   }
@@ -603,12 +659,14 @@
       }
       else if (e === "no-speech") { if (!handsFree) setStatus("Santa didn't hear anything. Tap the mic and try again."); }
       else if (e === "network") { if (!handsFree) showReply("Speech recognition needs an internet connection in Chrome.", true); }
+      else if (e === "audio-capture") { fatal = true; showReply("No microphone was found or it is being used by another app.", true); if (handsFree) turnOffHandsFree(); }
       else if (e !== "aborted") { if (!handsFree) setStatus("Sorry, Santa couldn't hear that (" + e + "). Try again."); }
     };
+    var wasHandsFree = handsFree;
     recog.onend = function () {
       listening = false;
       micBtn.classList.remove("listening");
-      if (finalText.trim()) { handleUserText(finalText); return; }
+      if (finalText.trim()) { handleUserText(finalText, wasHandsFree ? "handsfree" : "voice"); return; }
       if (state === "listening") setState("idle");
       if (handsFree && !fatal) { setStatus("Hands-free ON. Listening..."); scheduleRestart(400); }
       else if (/Listening/.test(statusEl.textContent)) setStatus(idleStatus());
@@ -632,10 +690,21 @@
     startRecognition();
   }
 
+  function turnOffHandsFree() {
+    handsFree = false;
+    updateHandsFreeUI();
+    stopRecognition();
+  }
+
   function toggleHandsFree() {
     unlockAudio();
     if (!handsFree) {
       if (!canListen()) return;
+      if (!settings.key) {
+        showReply("Please add your free Gemini API key first: tap the gear ⚙️ at the top right. Hands-free needs it to reply.", true);
+        openSettings();
+        return;
+      }
       handsFree = true;
       updateHandsFreeUI();
       setStatus("Hands-free ON. Listening...");
@@ -667,7 +736,7 @@
     unlockAudio();
     stopRecognition();
     stopSpeaking();
-    handleUserText(t);
+    handleUserText(t, "typed");
   });
 
   langSelect.value = settings.lang;
@@ -681,9 +750,49 @@
   var modal = $("settingsModal"), keyInput = $("apiKeyInput"), modelSelect = $("modelSelect"),
       voiceToggle = $("voiceToggle"), pitchRange = $("pitchRange"), pitchVal = $("pitchVal"),
       settingsMsg = $("settingsMsg"), voiceInfo = $("voiceInfo"),
-      onlineVoiceSelect = $("onlineVoiceSelect");
+      onlineVoiceSelect = $("onlineVoiceSelect"), keyBadge = $("keySavedBadge");
 
   MODELS.forEach(function (m) { var o = document.createElement("option"); o.value = m; o.textContent = m; modelSelect.appendChild(o); });
+
+  function showKeyBadge() {
+    if (!keyBadge) return;
+    var typed = cleanKey(keyInput.value);
+    if (settings.key && typed === settings.key) {
+      keyBadge.textContent = storageBlocked ? "✓ Saved (this visit)" : "✓ Saved";
+      keyBadge.className = "key-badge ok";
+    } else if (typed) {
+      keyBadge.textContent = "Not saved yet";
+      keyBadge.className = "key-badge warn";
+    } else {
+      keyBadge.textContent = "No key yet";
+      keyBadge.className = "key-badge";
+    }
+  }
+
+  // Save the key that is typed/pasted in the box right away, so it is never lost
+  // if the user taps Test key, the X, or outside the box instead of Save.
+  // An empty box never deletes a saved key here (use "Remove key" for that).
+  function autoSaveKey() {
+    var k = cleanKey(keyInput.value);
+    if (k && k !== settings.key) {
+      settings.key = k;
+      lsSet(LS.key, k);
+    }
+    showKeyBadge();
+    return k;
+  }
+  var keySaveTimer = null;
+  keyInput.addEventListener("input", function () {
+    clearTimeout(keySaveTimer);
+    showKeyBadge();
+    keySaveTimer = setTimeout(autoSaveKey, 400);
+  });
+  ["change", "blur", "paste"].forEach(function (ev) {
+    keyInput.addEventListener(ev, function () { setTimeout(autoSaveKey, ev === "paste" ? 30 : 0); });
+  });
+  keyInput.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); autoSaveKey(); keyInput.blur(); saveAllSettings(true); }
+  });
 
   function openSettings() {
     keyInput.value = settings.key;
@@ -693,11 +802,19 @@
     pitchRange.value = settings.pitch;
     pitchVal.textContent = settings.pitch.toFixed(2);
     settingsMsg.textContent = "";
+    showKeyBadge();
     loadVoices();
     voiceInfo.textContent = voiceStatusText(settings.lang);
     modal.classList.remove("hidden");
+    try { modal.querySelector(".modal-card").scrollTop = 0; } catch (e) {}
   }
-  function closeSettings() { modal.classList.add("hidden"); }
+  function closeSettings() {
+    if (modal.classList.contains("hidden")) return;
+    autoSaveKey();
+    modal.classList.add("hidden");
+    // first visit: let the "Who's talking to Santa?" question have its turn now
+    try { document.dispatchEvent(new CustomEvent("santa:settingsclosed")); } catch (e) {}
+  }
   $("settingsBtn").addEventListener("click", openSettings);
   $("closeSettings").addEventListener("click", closeSettings);
   modal.addEventListener("click", function (e) { if (e.target === modal) closeSettings(); });
@@ -705,34 +822,38 @@
   $("toggleKey").addEventListener("click", function () { keyInput.type = keyInput.type === "password" ? "text" : "password"; });
   pitchRange.addEventListener("input", function () { pitchVal.textContent = parseFloat(pitchRange.value).toFixed(2); });
 
-  $("saveSettingsBtn").addEventListener("click", function () {
-    settings.key = keyInput.value.trim();
+  function saveAllSettings(keepOpen) {
+    autoSaveKey();
     settings.model = modelSelect.value;
     settings.voiceOn = voiceToggle.checked;
     settings.onlineVoice = onlineVoiceSelect.value || "auto";
     lsSet(LS.online, settings.onlineVoice);
     settings.pitch = parseFloat(pitchRange.value) || 0.6;
-    if (settings.key) lsSet(LS.key, settings.key); else lsDel(LS.key);
     lsSet(LS.model, settings.model);
     lsSet(LS.voice, settings.voiceOn ? "1" : "0");
     lsSet(LS.pitch, String(settings.pitch));
-    settingsMsg.textContent = settings.key ? "Saved. Ho ho ho!" : "Saved, but no key is set yet.";
-    if (settings.key) setTimeout(closeSettings, 700);
-  });
+    var where = storageBlocked ? " for this visit (this browser is blocking saved storage)" : "";
+    settingsMsg.textContent = settings.key ? "✓ Key saved" + where + ". Ho ho ho!" : "Saved, but no key is set yet.";
+    showKeyBadge();
+    if (settings.key && !keepOpen) setTimeout(closeSettings, 700);
+  }
+  $("saveSettingsBtn").addEventListener("click", function () { saveAllSettings(false); });
   $("clearKeyBtn").addEventListener("click", function () {
+    clearTimeout(keySaveTimer);
     settings.key = ""; keyInput.value = ""; lsDel(LS.key);
     settingsMsg.textContent = "Key removed from this browser.";
+    showKeyBadge();
   });
   $("testKeyBtn").addEventListener("click", function () {
-    var k = keyInput.value.trim();
+    var k = autoSaveKey();
     if (!k) { settingsMsg.textContent = "Paste a key first."; return; }
-    settingsMsg.textContent = "Testing...";
+    settingsMsg.textContent = "Testing... (key saved)";
     var savedModel = settings.model; settings.model = modelSelect.value;
     callGemini("Hello Santa!", k).then(function (out) {
-      settingsMsg.textContent = "Success! Model " + out.model + " replied: " + out.reply;
+      settingsMsg.textContent = "✓ Key saved. Success! Model " + out.model + " replied: " + out.reply;
     }).catch(function (err) {
-      settingsMsg.textContent = "Failed: " + friendlyError(err);
-    }).then(function () { settings.model = savedModel; });
+      settingsMsg.textContent = "Key saved, but the test failed: " + friendlyError(err);
+    }).then(function () { settings.model = savedModel; showKeyBadge(); });
   });
 
   // ---------- start ----------

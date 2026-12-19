@@ -369,7 +369,6 @@ video.santa-img{pointer-events:none}
 .m-song{background:linear-gradient(#d6336c,#a61e4d)}
 .m-wish{background:linear-gradient(#8a5a2b,#6b4423)}
 .m-cert{background:linear-gradient(#c9a227,#9c7a12)}
-.m-game{background:linear-gradient(#c8202c,#8f141c)}
 
 /* belly giggle */
 .santa-media.jiggle{animation:jiggle .3s ease-in-out 4 !important}
@@ -438,20 +437,6 @@ video.santa-img{pointer-events:none}
 .cert-card{width:min(900px,100%)}
 #certCanvas{width:100%; height:auto; border-radius:8px; box-shadow:0 8px 30px rgba(0,0,0,.45); background:#fffdf5}
 
-/* game */
-.game-overlay{position:fixed; inset:0; z-index:12; background:rgba(0,0,0,.7); display:flex; align-items:center; justify-content:center; padding:10px}
-.game-overlay.hidden{display:none}
-.game-box{position:relative; display:flex; flex-direction:column; height:min(96dvh,900px); aspect-ratio:3/4; max-width:100%;
-  border-radius:18px; overflow:hidden; border:3px solid var(--gold); box-shadow:0 20px 60px rgba(0,0,0,.6); background:#0b1a3a}
-.game-hud{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; background:rgba(8,16,40,.95); font-weight:600}
-.game-hud .small-btn{order:0; width:38px; height:38px}
-#gameCanvas{flex:1; min-height:0; width:100%; display:block; touch-action:none; cursor:pointer}
-.game-start{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.45); padding:16px}
-.game-start.hidden{display:none}
-.game-panel{background:#12224a; border:2px solid var(--gold); border-radius:18px; padding:20px; text-align:center; max-width:420px}
-.game-panel h2{margin:0 0 8px; color:#ffe9a8}
-.btn.big{font-size:1.2rem; padding:12px 28px}
-
 /* toast */
 .toast{position:fixed; left:50%; top:64px; transform:translateX(-50%); z-index:20; background:rgba(10,20,50,.94); border:1px solid var(--gold); color:#fff;
   padding:8px 16px; border-radius:999px; box-shadow:0 8px 24px rgba(0,0,0,.4); font-weight:600; max-width:92vw; text-align:center}
@@ -495,4 +480,19 @@ video.santa-img{pointer-events:none}
   .controls{gap:8px 10px}
   #stopBtn{order:4}
   .hf-btn{order:3}
+}
+
+/* key saving fix: sticky Save bar + scrollable settings on phones */
+#settingsModal .modal-card{max-height:90vh; max-height:90dvh; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;
+  padding-bottom:0}
+#settingsModal .modal-actions{position:sticky; bottom:0; z-index:2; margin:10px -22px 0; padding:12px 22px calc(12px + env(safe-area-inset-bottom));
+  background:#12224a; border-top:1px solid var(--glass-border); border-radius:0 0 20px 20px}
+#settingsModal .settings-msg{margin-bottom:10px}
+.key-label-row{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:6px}
+.key-label-row label{margin-top:0}
+.key-badge{font-size:.8rem; font-weight:600; padding:2px 10px; border-radius:999px; background:rgba(255,255,255,.1); color:#c9d6f5; white-space:nowrap}
+.key-badge.ok{background:rgba(47,158,82,.35); color:#b8f5c8; border:1px solid #2f9e52}
+.key-badge.warn{background:rgba(240,160,40,.25); color:#ffd98a; border:1px solid #f0a028}
+@media (max-width:420px){
+  #settingsModal .modal-actions .btn{padding:10px 12px; flex:1 1 auto}
 }
