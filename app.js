@@ -1106,7 +1106,7 @@
       stopSpeaking();
       stopDance();
       unlockAudio();
-      gameOverlay.classList.remove("hidden");
+      gameOverlay.classList.remove("hidden"); gameOverlay.style.opacity = "";
       G.running = false;
       $("gamePanelTitle").textContent = "🎁 Catch the Falling Gifts!";
       $("gamePanelText").textContent = "Move the sleigh with your finger, mouse or arrow keys. Catch gifts and candy canes, dodge snowballs and coal! You have 40 seconds and 3 lives.";
@@ -1118,7 +1118,10 @@
     function closeGame() {
       G.running = false; cancelAnimationFrame(G.raf);
       G.keys.left = G.keys.right = false;
-      gameOverlay.classList.add("hidden");
+      // Hide shortly after, so the click that follows the closing tap still lands on the
+      // game overlay instead of "clicking through" to Santa underneath.
+      gameOverlay.style.opacity = "0"; gameOverlay.style.pointerEvents = "auto";
+      setTimeout(function () { gameOverlay.classList.add("hidden"); gameOverlay.style.opacity = ""; }, 400);
       if (!busy) { setState("idle"); setStatus(idleStatus()); }
       if (handsFree) scheduleRestart(500);
     }
@@ -1203,7 +1206,11 @@
     window.addEventListener("keyup", function (e) { if (e.key === "ArrowLeft") G.keys.left = false; if (e.key === "ArrowRight") G.keys.right = false; });
     $("gameBtn").addEventListener("click", openGame);
     $("gameStartBtn").addEventListener("click", startGame);
+    // Close on pointerup as well as click: after a touch drag on the canvas, some mobile
+    // browsers drop the click, which left the game open.
     $("gameCloseBtn").addEventListener("click", closeGame);
+    $("gameCloseBtn").addEventListener("pointerup", function (e) { if (e.pointerType !== "mouse") closeGame(); });
+    gc.addEventListener("lostpointercapture", function () { dragging = false; });
     window.SantaGameTest = { state: function () { return { running: G.running, score: G.score, time: G.time, lives: G.lives, x: G.sleighX, items: G.items.length }; } };
   })();
 
