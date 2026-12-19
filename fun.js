@@ -644,6 +644,26 @@
   }
   updateCountdown(); setInterval(updateCountdown, 1000);
 
+
+  // ================= v3.2: articulated dancing Santa =================
+  var dancerOn = false, dancerOffTimer = null;
+  function showDancer() {
+    clearTimeout(dancerOffTimer);
+    dancerOn = true;
+    santaWrap.classList.add("show-dancer");
+  }
+  function hideDancer(delay) {
+    clearTimeout(dancerOffTimer);
+    dancerOffTimer = setTimeout(function () {
+      if (song.active || santaWrap.classList.contains("act-dance")) return;
+      dancerOn = false;
+      santaWrap.classList.remove("show-dancer");
+    }, delay || 0);
+  }
+  document.addEventListener("santa:action", function (e) { if (e.detail === "dance") showDancer(); });
+  document.addEventListener("santa:danceend", function () { hideDancer(200); });
+  document.addEventListener("santa:stop", function () { if (!song.active) hideDancer(0); });
+
   // ================= 4. Sing a Song =================
   // notes: [midi or 0, beats]; lyrics aligned per note ("" = continue)
   var SONGS = [
@@ -684,6 +704,7 @@
     $("songTitle").textContent = "🎶 " + s.title;
     $("songLyrics").textContent = "";
     santaWrap.classList.add("singing");
+    showDancer();
     TS.setState("talking");
     TS.setStatus("Santa is singing " + s.title + "! 🎶");
     updateMusic();
@@ -720,6 +741,7 @@
     clearTimeout(song.endTimer);
     song.nodes.forEach(function (o) { try { o.stop(); } catch (e) {} }); song.nodes = [];
     santaWrap.classList.remove("singing");
+    hideDancer(300);
     $("songBar").classList.add("hidden");
     if (TS.getState() === "talking") TS.setState("idle");
     if (!TS.isBusy()) TS.setStatus(TS.idleStatus());

@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#0b1a3a">
 <title>Talking Santa</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎅</text></svg>">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=20261219b">
 </head>
 <body>
 <canvas id="snow" aria-hidden="true"></canvas>
@@ -80,6 +80,123 @@
         <source src="santa.mp4" type="video/mp4">
         <img class="santa-img" src="santa-user.gif" alt="Santa waving in a snowy village">
       </video>
+      <div class="dance-santa" id="danceSanta" aria-hidden="true">
+        <svg viewBox="0 0 600 800" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="dsSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#071538"/><stop offset=".55" stop-color="#163a78"/><stop offset="1" stop-color="#3d6db3"/></linearGradient>
+            <radialGradient id="dsGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffd27a" stop-opacity=".75"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>
+            <linearGradient id="dsSnow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f8ff"/><stop offset="1" stop-color="#b9cbea"/></linearGradient>
+            <linearGradient id="dsRed" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e0323f"/><stop offset="1" stop-color="#9e111c"/></linearGradient>
+            <radialGradient id="dsBellyG" cx=".5" cy=".45" r=".6"><stop offset="0" stop-color="#ec4652"/><stop offset="1" stop-color="#a3121e"/></radialGradient>
+            <linearGradient id="dsHouse" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b3b22"/><stop offset="1" stop-color="#3e2114"/></linearGradient>
+            <linearGradient id="dsFur" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e6e2d8"/></linearGradient>
+          </defs>
+          <!-- backdrop: snowy village at night -->
+          <rect width="600" height="800" fill="url(#dsSky)"/>
+          <circle cx="490" cy="110" r="90" fill="url(#dsGlow)"/>
+          <circle cx="490" cy="110" r="34" fill="#fff4c9"/>
+          <g fill="#fff">
+            <circle cx="60" cy="70" r="2.5"/><circle cx="140" cy="120" r="2"/><circle cx="230" cy="60" r="2.5"/><circle cx="320" cy="130" r="2"/>
+            <circle cx="380" cy="50" r="2"/><circle cx="90" cy="200" r="1.8"/><circle cx="540" cy="220" r="2"/><circle cx="300" cy="190" r="1.6"/><circle cx="30" cy="300" r="2"/>
+          </g>
+          <g>
+            <rect x="18" y="440" width="150" height="150" fill="url(#dsHouse)"/>
+            <path d="M0 450 L93 360 L186 450 Z" fill="#e9f1ff"/>
+            <rect x="50" y="480" width="40" height="44" rx="4" fill="#ffc95c"/><rect x="112" y="480" width="34" height="44" rx="4" fill="#ffb83d"/>
+            <rect x="72" y="520" width="40" height="70" rx="6" fill="#7a2a1a"/>
+            <rect x="440" y="470" width="150" height="130" fill="url(#dsHouse)"/>
+            <path d="M424 480 L515 400 L606 480 Z" fill="#e9f1ff"/>
+            <rect x="470" y="505" width="38" height="40" rx="4" fill="#ffc95c"/><rect x="528" y="505" width="36" height="40" rx="4" fill="#ffb83d"/>
+          </g>
+          <g fill="#1f5a3a">
+            <path d="M215 560 L250 470 L285 560 Z"/><path d="M222 520 L250 440 L278 520 Z"/><path d="M228 485 L250 420 L272 485 Z"/>
+            <path d="M330 570 L365 480 L400 570 Z"/><path d="M337 530 L365 450 L393 530 Z"/><path d="M343 495 L365 430 L387 495 Z"/>
+          </g>
+          <g fill="#ffe27a"><circle cx="250" cy="470" r="4"/><circle cx="240" cy="520" r="3.5"/><circle cx="262" cy="535" r="3.5"/><circle cx="365" cy="480" r="4"/><circle cx="356" cy="530" r="3.5"/><circle cx="376" cy="540" r="3.5"/></g>
+          <path d="M0 590 Q150 560 300 585 T600 580 L600 800 L0 800 Z" fill="url(#dsSnow)"/>
+          <ellipse cx="300" cy="724" rx="160" ry="20" fill="#7f95bd" opacity=".35"/>
+
+          <!-- ===== articulated Santa ===== -->
+          <g transform="translate(300 724) scale(1.06) translate(-300 -712)">
+          <g class="ds-all">
+            <!-- legs -->
+            <g class="ds-leg ds-leg-l">
+              <rect x="250" y="540" width="44" height="110" rx="18" fill="#a8141e"/>
+              <path d="M240 636 Q232 690 240 706 Q244 714 262 714 L292 712 Q300 700 296 636 Z" fill="#221d1c"/>
+              <path d="M236 628 Q266 620 300 628 L300 650 Q266 644 236 650 Z" fill="url(#dsFur)"/>
+              <ellipse cx="266" cy="710" rx="34" ry="9" fill="#100e0e"/>
+            </g>
+            <g class="ds-leg ds-leg-r">
+              <rect x="306" y="540" width="44" height="110" rx="18" fill="#a8141e"/>
+              <path d="M304 636 Q300 700 308 712 L338 714 Q356 714 360 706 Q368 690 360 636 Z" fill="#221d1c"/>
+              <path d="M300 628 Q334 620 364 628 L364 650 Q334 644 300 650 Z" fill="url(#dsFur)"/>
+              <ellipse cx="334" cy="710" rx="34" ry="9" fill="#100e0e"/>
+            </g>
+            <!-- arms -->
+            <g class="ds-arm ds-arm-l">
+              <path d="M226 372 Q176 392 160 470 Q154 500 172 512 L206 506 Q210 470 226 446 Q240 424 262 414 Z" fill="url(#dsRed)"/>
+              <path d="M154 486 Q176 478 210 486 L212 510 Q178 504 152 512 Z" fill="url(#dsFur)"/>
+              <ellipse cx="181" cy="530" rx="25" ry="23" fill="#262120"/>
+              <ellipse cx="200" cy="512" rx="10" ry="9" fill="#332d2b"/>
+            </g>
+            <g class="ds-arm ds-arm-r">
+              <path d="M374 372 Q424 392 440 470 Q446 500 428 512 L394 506 Q390 470 374 446 Q360 424 338 414 Z" fill="url(#dsRed)"/>
+              <path d="M446 486 Q424 478 390 486 L388 510 Q422 504 448 512 Z" fill="url(#dsFur)"/>
+              <ellipse cx="419" cy="530" rx="25" ry="23" fill="#262120"/>
+              <ellipse cx="400" cy="512" rx="10" ry="9" fill="#332d2b"/>
+            </g>
+            <!-- torso -->
+            <g class="ds-torso">
+              <path d="M232 360 Q300 338 368 360 Q404 440 392 556 Q300 582 208 556 Q196 440 232 360 Z" fill="url(#dsBellyG)"/>
+              <path d="M284 352 L300 548 L316 352 Z" fill="url(#dsFur)"/>
+              <circle cx="300" cy="420" r="6.5" fill="#2b2b2b"/><circle cx="300" cy="462" r="6.5" fill="#2b2b2b"/><circle cx="300" cy="504" r="6.5" fill="#2b2b2b"/>
+              <path d="M206 540 Q300 568 394 540 L396 572 Q300 600 204 572 Z" fill="#171416"/>
+              <rect x="276" y="540" width="48" height="42" rx="6" fill="#f2c23a" stroke="#a8770a" stroke-width="3"/>
+              <rect x="290" y="552" width="20" height="18" rx="3" fill="#171416"/>
+              <path d="M204 548 Q300 578 396 548" stroke="url(#dsFur)" stroke-width="18" fill="none" stroke-linecap="round"/>
+            </g>
+            <!-- head -->
+            <g class="ds-head">
+              <path d="M226 270 Q206 380 300 414 Q394 380 374 270 Z" fill="url(#dsFur)"/>
+              <circle cx="232" cy="330" r="26" fill="#fbf9f4"/><circle cx="368" cy="330" r="26" fill="#fbf9f4"/>
+              <ellipse cx="300" cy="262" rx="70" ry="64" fill="#f7cba6"/>
+              <ellipse cx="231" cy="270" rx="12" ry="16" fill="#f1bd97"/><ellipse cx="369" cy="270" rx="12" ry="16" fill="#f1bd97"/>
+              <ellipse cx="258" cy="284" rx="16" ry="9" fill="#f28b82" opacity=".6"/><ellipse cx="342" cy="284" rx="16" ry="9" fill="#f28b82" opacity=".6"/>
+              <g class="ds-eyes">
+                <ellipse cx="274" cy="256" rx="7" ry="9" fill="#2a211c"/><ellipse cx="326" cy="256" rx="7" ry="9" fill="#2a211c"/>
+                <circle cx="276" cy="253" r="2.6" fill="#fff"/><circle cx="328" cy="253" r="2.6" fill="#fff"/>
+              </g>
+              <path d="M258 240 Q274 230 290 240" stroke="#f1ece3" stroke-width="7" fill="none" stroke-linecap="round"/>
+              <path d="M310 240 Q326 230 342 240" stroke="#f1ece3" stroke-width="7" fill="none" stroke-linecap="round"/>
+              <circle cx="300" cy="280" r="12" fill="#ef9f86"/>
+              <path d="M300 292 Q272 276 244 296 Q236 322 266 316 Q290 312 300 300 Q310 312 334 316 Q364 322 356 296 Q328 276 300 292 Z" fill="#ffffff"/>
+              <path d="M238 306 Q222 392 300 420 Q378 392 362 306 Q346 336 300 330 Q254 336 238 306 Z" fill="#ffffff"/>
+              <path d="M262 350 Q300 372 338 350" stroke="#e6e1d6" stroke-width="3" fill="none"/>
+              <path d="M280 372 Q300 384 320 372" stroke="#e6e1d6" stroke-width="3" fill="none"/>
+              <!-- hat -->
+              <g class="ds-hat">
+                <path d="M230 226 Q226 150 312 124 Q382 110 400 166 Q362 156 338 188 Q328 214 328 228 Z" fill="url(#dsRed)"/>
+                <circle cx="406" cy="174" r="24" fill="#ffffff"/>
+                <circle cx="398" cy="166" r="8" fill="#ffffff" opacity=".0"/>
+                <path d="M220 214 Q300 194 380 214 Q384 232 380 246 Q300 226 220 246 Q216 232 220 214 Z" fill="url(#dsFur)"/>
+              </g>
+            </g>
+          </g>
+          </g>
+          <!-- floating notes & sparkles -->
+          <g class="ds-notes" fill="#ffe08a">
+            <g class="ds-n1" transform="translate(118 330)"><ellipse cx="0" cy="0" rx="11" ry="8" transform="rotate(-20)"/><rect x="8" y="-44" width="4.5" height="44"/><path d="M12 -44 Q34 -40 30 -18 Q28 -32 12 -32 Z"/></g>
+            <g class="ds-n2" transform="translate(470 300)"><ellipse cx="0" cy="0" rx="11" ry="8" transform="rotate(-20)"/><ellipse cx="34" cy="-6" rx="11" ry="8" transform="rotate(-20 34 -6)"/><rect x="8" y="-46" width="4.5" height="46"/><rect x="42" y="-52" width="4.5" height="46"/><path d="M8 -46 L46 -52 L46 -42 L8 -36 Z"/></g>
+            <g class="ds-n3" transform="translate(150 220)"><ellipse cx="0" cy="0" rx="9" ry="7" transform="rotate(-20)"/><rect x="7" y="-38" width="4" height="38"/><path d="M11 -38 Q30 -34 26 -14 Q24 -28 11 -27 Z"/></g>
+            <g class="ds-n4" transform="translate(440 410)"><ellipse cx="0" cy="0" rx="10" ry="7.5" transform="rotate(-20)"/><rect x="7" y="-40" width="4" height="40"/><path d="M11 -40 Q31 -36 27 -16 Q25 -30 11 -29 Z"/></g>
+          </g>
+          <g class="ds-sparkles" fill="#fff6c2">
+            <path class="ds-s1" d="M110 420 l6 14 14 6 -14 6 -6 14 -6 -14 -14 -6 14 -6z"/>
+            <path class="ds-s2" d="M480 470 l6 14 14 6 -14 6 -6 14 -6 -14 -14 -6 14 -6z"/>
+            <path class="ds-s3" d="M300 80 l5 12 12 5 -12 5 -5 12 -5 -12 -12 -5 12 -5z"/>
+          </g>
+        </svg>
+      </div>
       <span class="fx fx-hoho" aria-hidden="true">Ho! Ho! Ho!</span>
       <span class="fx fx-notes" aria-hidden="true">&#9835; &#9834;</span>
       <span class="fx fx-listen" aria-hidden="true"></span>
@@ -133,9 +250,10 @@
     <label for="modelSelect">Gemini model</label>
     <select id="modelSelect"></select>
     <label class="check"><input type="checkbox" id="voiceToggle" checked> Santa speaks out loud</label>
-    <label for="onlineVoiceSelect">Online voice for languages without an installed voice (e.g. Tamil)</label>
+    <label for="onlineVoiceSelect">Santa's voice</label>
     <select id="onlineVoiceSelect">
-      <option value="auto">Automatic: use online voice when no installed voice matches</option>
+      <option value="gemini">Auto — Gemini Santa Voice when key is set (warm elderly Santa)</option>
+      <option value="device">Device / online voice (older behaviour)</option>
       <option value="always">Always use the online voice</option>
       <option value="never">Never: only installed voices</option>
     </select>
@@ -156,6 +274,7 @@
       <button id="saveSettingsBtn" type="button" class="btn primary">Save</button>
     </div>
     <button id="closeSettings" class="close-x" aria-label="Close">✕</button>
+    <p class="version-tag" id="versionTag">Talking Santa v3.2</p>
   </div>
 </div>
 
@@ -243,7 +362,7 @@
 
 <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-<script src="app.js"></script>
-<script src="fun.js"></script>
+<script src="app.js?v=20261219b"></script>
+<script src="fun.js?v=20261219b"></script>
 </body>
 </html>

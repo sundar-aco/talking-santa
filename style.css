@@ -496,3 +496,53 @@ video.santa-img{pointer-events:none}
 @media (max-width:420px){
   #settingsModal .modal-actions .btn{padding:10px 12px; flex:1 1 auto}
 }
+
+/* ============ v3.2: articulated dancing Santa (the photo frame stays still) ============ */
+.act-dance .santa-media, .singing .santa-media, .santa-wrap.show-dancer .santa-media,
+.santa-wrap.show-dancer.state-talking .santa-media, .santa-wrap.show-dancer.state-idle .santa-media{
+  animation:none !important; transform:none !important;
+}
+.dance-santa{position:absolute; inset:0; opacity:0; transition:opacity .45s ease; pointer-events:none; z-index:2}
+.dance-santa svg{display:block; width:100%; height:100%}
+.santa-wrap.show-dancer .dance-santa{opacity:1}
+.santa-media .santa-img, .santa-media video{transition:opacity .45s ease}
+.santa-wrap.show-dancer .santa-img{opacity:0}
+.version-tag{margin:10px 0 0; text-align:right; font-size:.72rem; opacity:.55}
+
+.dance-santa [class*="ds-"]{transform-box:fill-box}
+.ds-arm-l, .ds-arm-r{transform-origin:50% 8%}
+.ds-leg-l, .ds-leg-r{transform-origin:50% 0%}
+.ds-torso{transform-origin:50% 100%}
+.ds-head{transform-origin:50% 95%}
+.ds-hat{transform-origin:50% 100%}
+.ds-all{transform-origin:50% 100%}
+
+.santa-wrap.show-dancer .ds-all{animation:dsBob .6s ease-in-out infinite alternate}
+.santa-wrap.show-dancer .ds-arm-l{animation:dsArmL .6s ease-in-out infinite alternate}
+.santa-wrap.show-dancer .ds-arm-r{animation:dsArmR .6s ease-in-out infinite alternate}
+.santa-wrap.show-dancer .ds-leg-l{animation:dsLegL 1.2s ease-in-out infinite}
+.santa-wrap.show-dancer .ds-leg-r{animation:dsLegR 1.2s ease-in-out infinite}
+.santa-wrap.show-dancer .ds-torso{animation:dsBelly .3s ease-in-out infinite alternate}
+.santa-wrap.show-dancer .ds-head{animation:dsHead .6s ease-in-out infinite alternate}
+.santa-wrap.show-dancer .ds-hat{animation:dsHat .6s ease-in-out infinite alternate}
+@keyframes dsBob{from{transform:translateY(0)}to{transform:translateY(-14px)}}
+@keyframes dsArmL{from{transform:rotate(8deg)}to{transform:rotate(125deg)}}
+@keyframes dsArmR{from{transform:rotate(-125deg)}to{transform:rotate(-8deg)}}
+@keyframes dsLegL{0%,100%{transform:rotate(0) translateY(0)}25%{transform:rotate(-16deg) translate(-6px,-16px)}50%{transform:rotate(0)}75%{transform:rotate(6deg)}}
+@keyframes dsLegR{0%,100%{transform:rotate(0)}25%{transform:rotate(-6deg)}50%{transform:rotate(0)}75%{transform:rotate(16deg) translate(6px,-16px)}}
+@keyframes dsBelly{from{transform:scale(1,1)}to{transform:scale(1.035,.975)}}
+@keyframes dsHead{from{transform:rotate(-6deg) translateY(0)}to{transform:rotate(6deg) translateY(-4px)}}
+@keyframes dsHat{from{transform:rotate(-3deg)}to{transform:rotate(5deg) translateY(-3px)}}
+.ds-notes > g, .ds-sparkles path{opacity:0; transform-box:fill-box; transform-origin:50% 50%}
+.santa-wrap.show-dancer .ds-notes > g{animation:dsNote 2.4s ease-out infinite}
+.santa-wrap.show-dancer .ds-n2{animation-delay:.6s !important}
+.santa-wrap.show-dancer .ds-n3{animation-delay:1.2s !important}
+.santa-wrap.show-dancer .ds-n4{animation-delay:1.8s !important}
+.santa-wrap.show-dancer .ds-sparkles path{animation:dsSpark 1.6s ease-in-out infinite}
+.santa-wrap.show-dancer .ds-s2{animation-delay:.5s !important}
+.santa-wrap.show-dancer .ds-s3{animation-delay:1s !important}
+@keyframes dsNote{0%{opacity:0; transform:translateY(30px) scale(.6) rotate(-10deg)}25%{opacity:1}100%{opacity:0; transform:translateY(-90px) scale(1.15) rotate(12deg)}}
+@keyframes dsSpark{0%,100%{opacity:0; transform:scale(.3) rotate(0)}50%{opacity:1; transform:scale(1.1) rotate(40deg)}}
+@media (prefers-reduced-motion:reduce){
+  .santa-wrap.show-dancer .ds-all, .santa-wrap.show-dancer [class*="ds-"]{animation-duration:1.6s}
+}

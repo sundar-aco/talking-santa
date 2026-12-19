@@ -52,9 +52,13 @@
     model: lsGet(LS.model, MODELS[0]),
     voiceOn: lsGet(LS.voice, "1") === "1",
     pitch: parseFloat(lsGet(LS.pitch, "0.6")) || 0.6,
-    onlineVoice: lsGet(LS.online, "auto")
+    onlineVoice: lsGet(LS.online, "gemini")
   };
   if (MODELS.indexOf(settings.model) === -1) settings.model = MODELS[0];
+  // v3.2: the old default "auto" becomes the new default "gemini" (Gemini elderly Santa voice when a key is saved).
+  if (settings.onlineVoice === "auto" && lsGet("talkingSanta.voiceModeV32", "") !== "1") settings.onlineVoice = "gemini";
+  if (["gemini", "auto", "always", "never"].indexOf(settings.onlineVoice) === -1) settings.onlineVoice = "gemini";
+  lsSet("talkingSanta.voiceModeV32", "1");
 
   var $ = function (id) { return document.getElementById(id); };
   var santaWrap = $("santaWrap"), statusEl = $("status"), heardEl = $("heard"), replyEl = $("replyText");
@@ -97,8 +101,10 @@
     santaWrap.classList.add("state-" + s);
   }
   function clearAction() {
+    var wasDance = santaWrap.classList.contains("act-dance");
     santaWrap.classList.remove("act-wave", "act-laugh", "act-nod", "act-dance");
     if (actionTimer) { clearTimeout(actionTimer); actionTimer = null; }
+    if (wasDance) emit("santa:danceend");
   }
   function playAction(a) {
     if (!a || a === "none" || !ACTION_MS[a]) return;
@@ -106,7 +112,7 @@
     void santaWrap.offsetWidth;
     santaWrap.classList.add("act-" + a);
     emit("santa:action", a);
-    actionTimer = setTimeout(clearAction, ACTION_MS[a]);
+    actionTimer = setTimeout(clearAction, a === "dance" ? 6500 : ACTION_MS[a]);
   }
   function setStatus(t) { statusEl.textContent = t; }
   function showReply(t, isErr) { replyEl.textContent = t; replyEl.classList.toggle("error", !!isErr); }
@@ -119,6 +125,7 @@
     "You are Santa Claus (Father Christmas) in a friendly talking web app, talking mostly with children and families.",
     "Personality: warm, jolly, gentle, playful. Say things like 'Ho ho ho!' naturally, but not in every reply.",
     "Keep every reply short: one to three sentences.",
+    "Write the whole reply only in the script of that one language; never mix in words or characters from another language (for example, never put Korean, Hindi or English words inside a Tamil reply). " +
     "ALWAYS reply in the same language the user used. If the user writes in Tamil, reply in Tamil; in Hindi, reply in Hindi; and so on.",
     "If the user's language is unclear (for example just a name or a short sound), use the fallback language given in the message.",
     "If the user asks you to speak a particular language, reply in that language.",
@@ -343,8 +350,15 @@
   }
 
   var speakToken = 0;
+  // Time of the last real user gesture (tap / key). Used to re-unlock audio after stopSpeaking().
+  var lastGestureAt = 0;
+  function inGesture() {
+    try { if (navigator.userActivation && navigator.userActivation.isActive) return true; } catch (e) {}
+    return Date.now() - lastGestureAt < 1500;
+  }
   var ttsAudio = null;       // Audio element for the online voice
   var ttsUnlocked = false;
+  var unlockPending = false;
 
   // Called from a user click so later audio playback is allowed by the browser.
   var SILENT_WAV = "data:audio/wav;base64,UklGRiQAAABXQVZFZmZmIBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=";
@@ -366,15 +380,17 @@
       // silent clip inside the tap. Never touch it while Santa's voice is playing or loading.
       if (!ttsAudio) ttsAudio = new Audio();
       if (ttsAudio.src && ttsAudio.src.indexOf("data:audio/wav") !== 0) { ttsUnlocked = true; return; }
-      if (!ttsAudio.paused && ttsAudio.src) return;   // silent unlock already running
+      if (unlockPending && ttsAudio.src.indexOf("data:audio/wav") === 0) return;   // silent unlock already running
       ttsAudio.src = SILENT_WAV; ttsAudio.referrerPolicy = "no-referrer";
       ttsAudio.muted = true;
+      unlockPending = true;
       var p = ttsAudio.play();
       if (p && p.then) p.then(function () {
+        unlockPending = false;
         if (ttsAudio.src.indexOf("data:audio/wav") === 0) ttsAudio.pause();
         ttsAudio.muted = false; ttsUnlocked = true;
-      }).catch(function () { ttsAudio.muted = false; });
-      else { ttsAudio.muted = false; ttsUnlocked = true; }
+      }).catch(function () { unlockPending = false; ttsAudio.muted = false; });
+      else { unlockPending = false; ttsAudio.muted = false; ttsUnlocked = true; }
     } catch (e) {}
   }
 
@@ -438,18 +454,38 @@
       try { ttsAudio.pause(); } catch (e) {}
       if (fallbackLocal) fallbackLocal(); else { begin(); setTimeout(finish, Math.min(8000, 1200 + text.length * 55)); }
     }
+    var watchStart = null, watchEnd = null;
+    function clearWatch() { clearTimeout(watchStart); clearTimeout(watchEnd); }
+    var chunkStarted = false;
     function next() {
       if (token !== speakToken) return;
+      clearWatch();
       if (idx >= chunks.length) { finish(); return; }
-      var url = ttsUrl(chunks[idx++], lang);
-      ttsAudio.onplaying = function () { begin(); };
+      var chunk = chunks[idx++];
+      var url = ttsUrl(chunk, lang);
+      chunkStarted = false;
+      ttsAudio.onplaying = function () { chunkStarted = true; clearTimeout(watchStart); begin(); };
       ttsAudio.onended = next;
-      ttsAudio.onerror = function () { fail("audio error"); };
+      ttsAudio.onerror = function () { clearWatch(); fail("audio error"); };
       applyDeepVoice(ttsAudio);
+      ttsAudio.muted = false;
+      try { ttsAudio.volume = 1; } catch (e) {}
       ttsAudio.src = url;
+      watchStart = setTimeout(function () {
+        if (token !== speakToken || chunkStarted) return;
+        if (!ttsAudio.paused && ttsAudio.currentTime > 0) { chunkStarted = true; begin(); return; }
+        fail("playback did not start");
+      }, 4000);
+      watchEnd = setTimeout(function () {
+        if (token !== speakToken) return;
+        if (ttsAudio.ended || ttsAudio.paused) next();
+        else watchEnd = setTimeout(function () { if (token === speakToken) next(); }, 8000);
+      }, 3000 + chunk.length * 130);
       var p = ttsAudio.play();
-      if (p && p.catch) p.catch(function (e) { fail(e && e.name); });
+      if (p && p.catch) p.catch(function (e) { clearWatch(); fail(e && e.name); });
     }
+    var origFinish = finish;
+    finish = function () { clearWatch(); origFinish(); };
     next();
   }
 
@@ -473,7 +509,7 @@
     u.onerror = function (ev) {
       var e = ev && ev.error;
       if (e === "interrupted" || e === "canceled") { end(); return; }
-      if (allowOnlineFallback && !started) { clearInterval(keepAlive); clearTimeout(safety); clearTimeout(safety2); speakOnline(text, lang, token, begin, finish, null); return; }
+      if (allowOnlineFallback && !started) { clearInterval(keepAlive); clearTimeout(safety); clearTimeout(safety2); if (typeof allowOnlineFallback === "function") allowOnlineFallback(); else speakOnline(text, lang, token, begin, finish, null); return; }
       begin();
       setTimeout(end, Math.min(8000, 1200 + text.length * 55));
     };
@@ -482,7 +518,7 @@
       if (!started && allowOnlineFallback) {
         try { speechSynthesis.cancel(); } catch (e) {}
         clearInterval(keepAlive); clearTimeout(safety2);
-        speakOnline(text, lang, token, begin, finish, null);
+        if (typeof allowOnlineFallback === "function") allowOnlineFallback(); else speakOnline(text, lang, token, begin, finish, null);
         return;
       }
       begin();
@@ -498,6 +534,124 @@
     }
   }
 
+
+  // ---------- Gemini native voice (elderly Santa) ----------
+  // Uses the same free Gemini key. Returns 16-bit PCM (or WAV), played as a WAV blob on ttsAudio.
+  var TTS_MODELS = ["gemini-2.5-flash-preview-tts", "gemini-3.8-flash-lite-tts"];
+  var TTS_VOICE = "Algenib";   // gravelly; "Charon" is a deep, warm alternative
+  var geminiTtsBlockedUntil = 0;
+  var lastBlobUrl = null;
+  function b64ToBytes(b64) {
+    var bin = atob(b64), len = bin.length, out = new Uint8Array(len);
+    for (var i = 0; i < len; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function pcmToWavBlob(pcm, rate) {
+    var buf = new ArrayBuffer(44 + pcm.length), v = new DataView(buf);
+    function str(o, t) { for (var i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); }
+    str(0, "RIFF"); v.setUint32(4, 36 + pcm.length, true); str(8, "WAVE");
+    str(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    str(36, "data"); v.setUint32(40, pcm.length, true);
+    new Uint8Array(buf, 44).set(pcm);
+    return new Blob([buf], { type: "audio/wav" });
+  }
+  function audioBlobFromInline(inline) {
+    var bytes = b64ToBytes(inline.data);
+    var mime = inline.mimeType || inline.mime_type || "";
+    var isWav = bytes.length > 4 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46;
+    if (isWav || /wav/i.test(mime)) return new Blob([bytes], { type: "audio/wav" });
+    var m = /rate=(\d+)/i.exec(mime);
+    return pcmToWavBlob(bytes, m ? parseInt(m[1], 10) : 24000);
+  }
+  function fetchGeminiTts(text) {
+    var body = {
+      contents: [{ parts: [{ text: "Read aloud in a warm, jolly, deep, gravelly elderly grandfatherly Santa Claus voice with gentle warmth and cheer (do not add extra words, speak only the text after the colon):\n" + text }] }],
+      generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: TTS_VOICE } } } }
+    };
+    var saw429 = false;
+    function attempt(i) {
+      if (i >= TTS_MODELS.length) {
+        if (saw429) geminiTtsBlockedUntil = Date.now() + 60000;   // all voice models out of quota: use fallback voices for a minute
+        return Promise.reject(new Error("No Gemini voice model worked"));
+      }
+      var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 20000) : null;
+      return fetch(API_BASE + encodeURIComponent(TTS_MODELS[i]) + ":generateContent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": settings.key },
+        body: JSON.stringify(body),
+        signal: ctrl ? ctrl.signal : undefined
+      }).then(function (res) {
+        clearTimeout(timer);
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (!res.ok) {
+            if (res.status === 429) saw429 = true;
+            return attempt(i + 1);
+          }
+          var parts = (((data.candidates || [])[0] || {}).content || {}).parts || [];
+          for (var k = 0; k < parts.length; k++) {
+            var inl = parts[k].inlineData || parts[k].inline_data;
+            if (inl && inl.data) { var blob = audioBlobFromInline(inl); blob.model = TTS_MODELS[i]; return blob; }
+          }
+          return attempt(i + 1);
+        });
+      }, function (e) { clearTimeout(timer); return attempt(i + 1); });
+    }
+    return attempt(0);
+  }
+  function useGeminiVoice() {
+    return !!settings.key && settings.onlineVoice !== "never" && settings.onlineVoice !== "device" &&
+      (settings.onlineVoice === "gemini" || settings.onlineVoice === "auto" || settings.onlineVoice === "always") &&
+      Date.now() > geminiTtsBlockedUntil && typeof Blob !== "undefined" && window.URL && URL.createObjectURL;
+  }
+  // Play a Gemini WAV blob on the unlocked audio element. fallback() is called if playback fails.
+  function playBlob(blob, text, token, begin, finish, fallback) {
+    if (!ttsAudio) ttsAudio = new Audio();
+    if (lastBlobUrl) { try { URL.revokeObjectURL(lastBlobUrl); } catch (e) {} lastBlobUrl = null; }
+    var url = URL.createObjectURL(blob);
+    lastBlobUrl = url;
+    var started = false, done = false, w1 = null, w2 = null;
+    function cleanup() { clearTimeout(w1); clearTimeout(w2); }
+    function fail(reason) {
+      if (done || token !== speakToken) return;
+      done = true; cleanup();
+      console.warn("Gemini voice playback failed:", reason);
+      try { ttsAudio.pause(); } catch (e) {}
+      fallback();
+    }
+    function end() { if (done || token !== speakToken) return; done = true; cleanup(); finish(); }
+    ttsAudio.onplaying = function () { started = true; clearTimeout(w1); begin(); };
+    ttsAudio.onended = end;
+    ttsAudio.onerror = function () { fail("audio error"); };
+    try {
+      ttsAudio.preservesPitch = true; ttsAudio.webkitPreservesPitch = true; ttsAudio.mozPreservesPitch = true;
+      ttsAudio.playbackRate = 1.0; ttsAudio.defaultPlaybackRate = 1.0;
+    } catch (e) {}
+    ttsAudio.muted = false;
+    try { ttsAudio.volume = 1; } catch (e) {}
+    ttsAudio.src = url;
+    w1 = setTimeout(function () {
+      if (started || token !== speakToken) return;
+      if (!ttsAudio.paused && ttsAudio.currentTime > 0) { started = true; begin(); return; }
+      fail("playback did not start");
+    }, 4000);
+    w2 = setTimeout(function () { if (token === speakToken && (ttsAudio.ended || ttsAudio.paused)) end(); }, 4000 + text.length * 160);
+    var p = ttsAudio.play();
+    if (p && p.catch) p.catch(function (e) { fail(e && e.name); });
+    window.__santaLastVoice = { engine: "gemini", model: blob.model, type: blob.type, size: blob.size };
+  }
+  function speakGemini(text, lang, token, begin, finish, fallback) {
+    fetchGeminiTts(text).then(function (blob) {
+      if (token !== speakToken) return;
+      playBlob(blob, text, token, begin, finish, fallback);
+    }, function (err) {
+      if (token !== speakToken) return;
+      console.warn("Gemini voice failed:", err && err.message);
+      fallback();
+    });
+  }
+
   function speak(text, lang, onStart, onEnd) {
     var token = ++speakToken;
     var startedFlag = false, endedFlag = false;
@@ -510,25 +664,58 @@
     }
     var v = lang ? pickMaleVoice(lang) : null;
     var useOnline = settings.onlineVoice === "always" || (settings.onlineVoice !== "never" && lang && !v);
-    // If the online voice fails, show subtitles only (with a short talking animation).
+    // If both voices fail, show subtitles only (with a short talking animation).
     function subtitlesOnly() { begin(); setTimeout(finish, Math.min(8000, 1200 + text.length * 55)); }
-    if (useOnline) speakOnline(text, lang, token, begin, finish, subtitlesOnly);
-    else speakLocal(text, lang, token, begin, finish, settings.onlineVoice !== "never" && !!lang);
+    var onlineTried = false, localTried = false;
+    function tryOnline() {
+      if (token !== speakToken) return;
+      if (onlineTried || settings.onlineVoice === "never") { if (!localTried) tryLocal(); else subtitlesOnly(); return; }
+      onlineTried = true;
+      speakOnline(text, lang, token, begin, finish, tryLocal);
+    }
+    function tryLocal() {
+      if (token !== speakToken) return;
+      if (localTried || !window.speechSynthesis) { if (!onlineTried && settings.onlineVoice !== "never") tryOnline(); else subtitlesOnly(); return; }
+      localTried = true;
+      speakLocal(text, lang, token, begin, finish, function () { if (!onlineTried) tryOnline(); else subtitlesOnly(); });
+    }
+    if (useGeminiVoice()) {
+      window.__santaLastVoice = { engine: "gemini-pending" };
+      speakGemini(text, lang, token, begin, finish, function () { if (useOnline) tryOnline(); else tryLocal(); });
+    } else if (useOnline) tryOnline(); else tryLocal();
+    // Last-resort watchdog: never leave the turn stuck (busy) if no voice ever reports the end.
+    var hardMax = Math.min(90000, 12000 + text.length * 220);
+    setTimeout(function () { if (token === speakToken && !endedFlag) { console.warn("Speech watchdog: ending turn"); finish(); } }, hardMax);
   }
 
   function stopSpeaking() {
     speakToken++;
     emit("santa:stop");
     try { window.speechSynthesis && speechSynthesis.cancel(); } catch (e) {}
-    try { if (ttsAudio) { ttsAudio.pause(); ttsAudio.onended = null; } } catch (e) {}
+    try {
+      if (ttsAudio) {
+        ttsAudio.onended = null;
+        var silent = ttsAudio.src && ttsAudio.src.indexOf("data:audio/wav") === 0;
+        // Never cut off the silent "unlock" clip that a tap just started: on iPhone/iPad that
+        // would cancel the permission and Santa's voice would be blocked after the Gemini reply.
+        if (!silent) ttsAudio.pause();
+        ttsAudio.muted = false;
+      }
+    } catch (e) {}
     setState("idle");
     clearAction();
     setStatus(idleStatus());
+    emit("santa:danceend");
+    // speechSynthesis.cancel() above also cancels the silent priming utterance; if we are still
+    // inside the user's tap, unlock again so the later reply is allowed to speak.
+    if (inGesture()) { speechPrimed = false; unlockAudio(); }
   }
 
   var IS_IOS = /iP(hone|ad|od)/.test(navigator.platform || "") || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ||
                (/iPhone|iPad|iPod/.test(navigator.userAgent));
-  ["pointerdown", "touchend", "keydown"].forEach(function (ev) { window.addEventListener(ev, unlockAudio, { passive: true, capture: true }); });
+  ["pointerdown", "touchend", "touchstart", "keydown", "mousedown", "click"].forEach(function (ev) {
+    window.addEventListener(ev, function () { lastGestureAt = Date.now(); unlockAudio(); }, { passive: true, capture: true });
+  });
 
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   function idleStatus() { return SR ? "Tap the mic or Santa to talk" : "Type a message to Santa below"; }
@@ -731,11 +918,13 @@
   typeForm.addEventListener("submit", function (e) {
     e.preventDefault();
     var t = typeInput.value;
-    if (!t.trim() || busy) return;
+    if (!t.trim()) return;
     typeInput.value = "";
-    unlockAudio();
+    // A newly typed question always gets an answer, even if Santa is still busy with the last one.
+    busy = false;
     stopRecognition();
     stopSpeaking();
+    unlockAudio();
     handleUserText(t, "typed");
   });
 
@@ -826,7 +1015,7 @@
     autoSaveKey();
     settings.model = modelSelect.value;
     settings.voiceOn = voiceToggle.checked;
-    settings.onlineVoice = onlineVoiceSelect.value || "auto";
+    settings.onlineVoice = onlineVoiceSelect.value || "gemini";
     lsSet(LS.online, settings.onlineVoice);
     settings.pitch = parseFloat(pitchRange.value) || 0.6;
     lsSet(LS.model, settings.model);
