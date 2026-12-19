@@ -546,3 +546,23 @@ video.santa-img{pointer-events:none}
 @media (prefers-reduced-motion:reduce){
   .santa-wrap.show-dancer .ds-all, .santa-wrap.show-dancer [class*="ds-"]{animation-duration:1.6s}
 }
+
+/* game */
+.game-overlay{position:fixed; inset:0; z-index:12; background:rgba(0,0,0,.7); display:flex; align-items:center; justify-content:center; padding:10px}
+.game-overlay.hidden{display:none}
+.game-box{position:relative; display:flex; flex-direction:column; height:min(96dvh,900px); aspect-ratio:3/4; max-width:100%;
+  border-radius:18px; overflow:hidden; border:3px solid var(--gold); box-shadow:0 20px 60px rgba(0,0,0,.6); background:#0b1a3a}
+.game-hud{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; background:rgba(8,16,40,.95); font-weight:600}
+.game-hud .small-btn{order:0; width:38px; height:38px}
+#gameCanvas{flex:1; min-height:0; width:100%; display:block; touch-action:none; cursor:pointer}
+.game-start{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.45); padding:16px}
+.game-start.hidden{display:none}
+.game-panel{background:#12224a; border:2px solid var(--gold); border-radius:18px; padding:20px; text-align:center; max-width:420px}
+.game-panel h2{margin:0 0 8px; color:#ffe9a8}
+.btn.big{font-size:1.2rem; padding:12px 28px}
+
+
+/* v3.3: only Dance and Game */
+.m-dance{background:linear-gradient(#d6336c,#a61e4d)}
+.m-game{background:linear-gradient(#c8202c,#8f141c)}
+.m-dance.on{box-shadow:0 0 0 3px rgba(255,255,255,.5), 0 0 22px rgba(214,51,108,.8)}

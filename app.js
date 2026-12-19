@@ -104,7 +104,7 @@
     var wasDance = santaWrap.classList.contains("act-dance");
     santaWrap.classList.remove("act-wave", "act-laugh", "act-nod", "act-dance");
     if (actionTimer) { clearTimeout(actionTimer); actionTimer = null; }
-    if (wasDance) emit("santa:danceend");
+    if (wasDance) { emit("santa:danceend"); santaWrap.classList.remove("show-dancer"); }
   }
   function playAction(a) {
     if (!a || a === "none" || !ACTION_MS[a]) return;
@@ -112,6 +112,7 @@
     void santaWrap.offsetWidth;
     santaWrap.classList.add("act-" + a);
     emit("santa:action", a);
+    if (a === "dance") santaWrap.classList.add("show-dancer");   // v3.3: articulated dancing Santa
     actionTimer = setTimeout(clearAction, a === "dance" ? 6500 : ACTION_MS[a]);
   }
   function setStatus(t) { statusEl.textContent = t; }
@@ -706,6 +707,7 @@
     clearAction();
     setStatus(idleStatus());
     emit("santa:danceend");
+    santaWrap.classList.remove("show-dancer");
     // speechSynthesis.cancel() above also cancels the silent priming utterance; if we are still
     // inside the user's tap, unlock again so the later reply is allowed to speak.
     if (inGesture()) { speechPrimed = false; unlockAudio(); }
@@ -727,9 +729,6 @@
     text = String(text || "").trim();
     source = source || "typed";
     if (!text) { setState("idle"); setStatus(idleStatus()); return; }
-    if (window.SantaFun && window.SantaFun.beforeUserText) {
-      try { if (window.SantaFun.beforeUserText(text)) return; } catch (e) { console.warn(e); }
-    }
     if (!settings.key) {
       showHeard(text);
       showReply("Please add your free Gemini API key first: tap the gear ⚙️ at the top right.", true);
@@ -1052,6 +1051,161 @@
   else if (!settings.key) {
     setTimeout(function () { if (!settings.key) openSettings(); }, 800);
   }
+
+  // ================= v3.3: Dance button =================
+  var danceBtn = $("danceBtn"), danceBtnTimer = null;
+  function setDanceBtn(on) {
+    if (!danceBtn) return;
+    danceBtn.classList.toggle("on", on);
+    danceBtn.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+  function stopDance() {
+    clearTimeout(danceBtnTimer); danceBtnTimer = null;
+    clearAction();
+    santaWrap.classList.remove("show-dancer");
+    setDanceBtn(false);
+  }
+  function startDance() {
+    stopDance();
+    playAction("dance");                 // adds show-dancer; cleared automatically after the dance
+    santaWrap.classList.add("show-dancer");
+    setDanceBtn(true);
+    danceBtnTimer = setTimeout(function () { danceBtnTimer = null; setDanceBtn(false); }, 6600);
+  }
+  if (danceBtn) danceBtn.addEventListener("click", function () {
+    unlockAudio();
+    if (santaWrap.classList.contains("show-dancer") && danceBtnTimer) stopDance();
+    else startDance();
+  });
+  document.addEventListener("santa:danceend", function () { if (!santaWrap.classList.contains("show-dancer")) { clearTimeout(danceBtnTimer); danceBtnTimer = null; setDanceBtn(false); } });
+  document.addEventListener("santa:stop", function () { clearTimeout(danceBtnTimer); danceBtnTimer = null; setDanceBtn(false); });
+
+  // ================= v3.3: Game button - Catch the Falling Gifts =================
+  (function () {
+    var gameOverlay = $("gameOverlay"), gc = $("gameCanvas");
+    if (!gameOverlay || !gc) return;
+    var gg = gc.getContext("2d");
+    var G = { running: false, score: 0, lives: 3, time: 40, items: [], sleighX: 300, keys: {}, spawnT: 0, last: 0, raf: 0, duration: 40 };
+    var KINDS = [
+      { e: "🎁", good: true, pts: 10, w: 4 }, { e: "🍬", good: true, pts: 5, w: 3 }, { e: "⭐", good: true, pts: 15, w: 1 },
+      { e: "❄️", good: false, w: 2 }, { e: "⚫", good: false, w: 1.5 }
+    ];
+    function rnd(a, b) { return a + Math.random() * (b - a); }
+    function pickKind() {
+      var tot = KINDS.reduce(function (a, k) { return a + k.w; }, 0), r = Math.random() * tot;
+      for (var i = 0; i < KINDS.length; i++) { r -= KINDS[i].w; if (r <= 0) return KINDS[i]; }
+      return KINDS[0];
+    }
+    function gameHud() {
+      $("gameScore").textContent = G.score;
+      $("gameTime").textContent = Math.ceil(G.time);
+      $("gameLives").textContent = G.lives > 0 ? new Array(G.lives + 1).join("❤️") : "💔";
+    }
+    function openGame() {
+      stopRecognition();
+      stopSpeaking();
+      stopDance();
+      unlockAudio();
+      gameOverlay.classList.remove("hidden");
+      G.running = false;
+      $("gamePanelTitle").textContent = "🎁 Catch the Falling Gifts!";
+      $("gamePanelText").textContent = "Move the sleigh with your finger, mouse or arrow keys. Catch gifts and candy canes, dodge snowballs and coal! You have 40 seconds and 3 lives.";
+      $("gameStartBtn").textContent = "▶ Start";
+      $("gameStart").classList.remove("hidden");
+      G.score = 0; G.lives = 3; G.time = G.duration; G.items = []; G.sleighX = gc.width / 2; gameHud();
+      drawGame();
+    }
+    function closeGame() {
+      G.running = false; cancelAnimationFrame(G.raf);
+      G.keys.left = G.keys.right = false;
+      gameOverlay.classList.add("hidden");
+      if (!busy) { setState("idle"); setStatus(idleStatus()); }
+      if (handsFree) scheduleRestart(500);
+    }
+    function startGame() {
+      G.running = true; G.score = 0; G.lives = 3; G.time = G.duration; G.items = []; G.spawnT = 0;
+      G.sleighX = gc.width / 2; G.last = performance.now();
+      $("gameStart").classList.add("hidden");
+      gameHud();
+      cancelAnimationFrame(G.raf);
+      G.raf = requestAnimationFrame(gameLoop);
+    }
+    function endGame(reason) {
+      G.running = false;
+      var s = G.score;
+      var msg = s >= 150 ? "Wow! Amazing catching, my friend" : s >= 60 ? "Great job, my friend" : "Good try, my friend";
+      $("gamePanelTitle").textContent = reason === "lives" ? "Oh no, out of lives!" : "⏰ Time's up!";
+      $("gamePanelText").textContent = "Your score: " + s + " points. " + msg + "! Ho ho ho! 🎅";
+      $("gameStartBtn").textContent = "↻ Play again";
+      $("gameStart").classList.remove("hidden");
+      showReply(msg + "! You scored " + s + " points in Catch the Falling Gifts! Ho ho ho!", false);
+    }
+    function gameLoop(t) {
+      if (!G.running) return;
+      var dt = Math.min(0.05, (t - G.last) / 1000); G.last = t;
+      G.time -= dt;
+      if (G.keys.left) G.sleighX -= 520 * dt;
+      if (G.keys.right) G.sleighX += 520 * dt;
+      G.sleighX = Math.max(60, Math.min(gc.width - 60, G.sleighX));
+      G.spawnT -= dt;
+      if (G.spawnT <= 0) {
+        var k = pickKind();
+        G.items.push({ k: k, x: rnd(40, gc.width - 40), y: -40, v: rnd(180, 300) + (G.duration - G.time) * 4, r: rnd(-1, 1) });
+        G.spawnT = rnd(0.35, 0.7) - Math.min(0.25, (G.duration - G.time) * 0.006);
+      }
+      var sleighY = gc.height - 90;
+      for (var i = G.items.length - 1; i >= 0; i--) {
+        var it = G.items[i]; it.y += it.v * dt;
+        if (it.y > sleighY - 30 && it.y < sleighY + 40 && Math.abs(it.x - G.sleighX) < 75) {
+          G.items.splice(i, 1);
+          if (it.k.good) G.score += it.k.pts; else G.lives--;
+          gameHud();
+          continue;
+        }
+        if (it.y > gc.height + 40) G.items.splice(i, 1);
+      }
+      drawGame();
+      if (G.lives <= 0) { endGame("lives"); return; }
+      if (G.time <= 0) { G.time = 0; gameHud(); endGame("time"); return; }
+      gameHud();
+      G.raf = requestAnimationFrame(gameLoop);
+    }
+    function drawGame() {
+      var W = gc.width, H = gc.height;
+      var sky = gg.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, "#0b1a3a"); sky.addColorStop(1, "#274a86");
+      gg.fillStyle = sky; gg.fillRect(0, 0, W, H);
+      gg.fillStyle = "#e9f2ff"; gg.beginPath(); gg.ellipse(W / 2, H + 60, W * 0.8, 150, 0, 0, Math.PI * 2); gg.fill();
+      gg.font = "46px 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif"; gg.textAlign = "center"; gg.textBaseline = "middle";
+      G.items.forEach(function (it) { gg.save(); gg.translate(it.x, it.y); gg.rotate(it.r * 0.3); gg.fillText(it.k.e, 0, 0); gg.restore(); });
+      var sy = H - 90;
+      gg.fillStyle = "#8f141c"; gg.beginPath();
+      gg.moveTo(G.sleighX - 70, sy - 20); gg.lineTo(G.sleighX + 70, sy - 20); gg.quadraticCurveTo(G.sleighX + 80, sy + 30, G.sleighX + 40, sy + 30);
+      gg.lineTo(G.sleighX - 50, sy + 30); gg.quadraticCurveTo(G.sleighX - 90, sy + 20, G.sleighX - 70, sy - 20); gg.fill();
+      gg.strokeStyle = "#f4c542"; gg.lineWidth = 5; gg.stroke();
+      gg.strokeStyle = "#d9d9d9"; gg.lineWidth = 4; gg.beginPath(); gg.moveTo(G.sleighX - 80, sy + 40); gg.lineTo(G.sleighX + 85, sy + 40); gg.stroke();
+      gg.font = "40px 'Segoe UI Emoji', sans-serif"; gg.fillText("🎅", G.sleighX, sy - 5);
+    }
+    function pointerToGame(e) {
+      var r = gc.getBoundingClientRect();
+      G.sleighX = Math.max(60, Math.min(gc.width - 60, (e.clientX - r.left) / r.width * gc.width));
+    }
+    var dragging = false;
+    gc.addEventListener("pointerdown", function (e) { dragging = true; pointerToGame(e); try { gc.setPointerCapture(e.pointerId); } catch (x) {} });
+    gc.addEventListener("pointermove", function (e) { if (dragging || e.pointerType === "mouse") pointerToGame(e); });
+    gc.addEventListener("pointerup", function () { dragging = false; });
+    gc.addEventListener("pointercancel", function () { dragging = false; });
+    window.addEventListener("keydown", function (e) {
+      if (gameOverlay.classList.contains("hidden")) return;
+      if (e.key === "ArrowLeft") { G.keys.left = true; e.preventDefault(); }
+      if (e.key === "ArrowRight") { G.keys.right = true; e.preventDefault(); }
+      if (e.key === "Escape") closeGame();
+    });
+    window.addEventListener("keyup", function (e) { if (e.key === "ArrowLeft") G.keys.left = false; if (e.key === "ArrowRight") G.keys.right = false; });
+    $("gameBtn").addEventListener("click", openGame);
+    $("gameStartBtn").addEventListener("click", startGame);
+    $("gameCloseBtn").addEventListener("click", closeGame);
+    window.SantaGameTest = { state: function () { return { running: G.running, score: G.score, time: G.time, lives: G.lives, x: G.sleighX, items: G.items.length }; } };
+  })();
 
   window.TalkingSanta = { speak: speak, stopSpeaking: stopSpeaking, callGemini: callGemini, friendlyError: friendlyError,
     getSettings: function () { return settings; }, getState: function () { return state; }, isBusy: function () { return busy; },
