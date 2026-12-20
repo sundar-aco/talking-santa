@@ -520,3 +520,82 @@ video.santa-img{pointer-events:none}
 .m-dance{background:linear-gradient(#d6336c,#a61e4d)}
 .m-game{background:linear-gradient(#c8202c,#8f141c)}
 .m-dance.on{box-shadow:0 0 0 3px rgba(255,255,255,.5), 0 0 22px rgba(214,51,108,.8)}
+
+/* ============ v3.5: Dance Picker + 5 Christmas dances (real Santa stays on screen) ============ */
+.dance-picker{width:min(640px,96%); margin:4px auto 2px; padding:8px 10px 10px; border-radius:20px;
+  background:rgba(10,20,48,.82); border:2px solid rgba(255,214,102,.55); box-shadow:0 8px 26px rgba(0,0,0,.45);
+  position:relative; z-index:4; backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px)}
+.dance-picker.hidden{display:none}
+.dp-title{font-weight:800; color:#ffe9a8; font-size:.95rem; margin:0 0 6px; text-align:center}
+.dp-pills{display:flex; flex-wrap:wrap; justify-content:center; gap:7px}
+.dance-pill, .dance-stop{font:inherit; font-weight:700; color:#fff; cursor:pointer; border-radius:999px; padding:8px 13px;
+  border:2px solid rgba(255,255,255,.28); background:linear-gradient(#2b4a86,#1b3263); display:inline-flex; align-items:center; gap:6px;
+  font-size:.95rem; touch-action:manipulation}
+.dance-pill:active, .dance-stop:active{transform:scale(.95)}
+.dance-pill.active{background:linear-gradient(#ffd166,#e0a526); color:#3a2400; border-color:#fff3c4; box-shadow:0 0 0 3px rgba(255,255,255,.45), 0 0 18px rgba(255,209,102,.8)}
+.dance-stop{background:linear-gradient(#c8202c,#8f141c); border-color:rgba(255,255,255,.4)}
+.dance-stop.hidden{display:none}
+@media (max-width:420px){
+  .dance-pill, .dance-stop{padding:7px 10px; font-size:.86rem}
+  .dance-picker{padding:6px 6px 8px}
+}
+
+/* 1. Jingle Bells: lively festive jig */
+.act-dance.dance-jingle .santa-media{animation:jingleJig .72s ease-in-out infinite}
+@keyframes jingleJig{
+  0%,100%{transform:translateY(0) rotate(0) scale(1)}
+  25%{transform:translateY(-7px) rotate(-2.2deg) scale(1.015)}
+  50%{transform:translateY(0) rotate(0) scale(1)}
+  75%{transform:translateY(-7px) rotate(2.2deg) scale(1.015)}
+}
+/* 2. Merry Waltz: smooth graceful glide */
+.act-dance.dance-waltz .santa-media{animation:merryWaltz 3.2s ease-in-out infinite; box-shadow:0 0 34px rgba(255,226,150,.55), 0 0 0 3px rgba(255,226,150,.4)}
+@keyframes merryWaltz{
+  0%,100%{transform:translateX(0) rotate(0)}
+  33%{transform:translateX(-12px) rotate(-2.4deg) translateY(-4px)}
+  66%{transform:translateX(12px) rotate(2.4deg) translateY(-4px)}
+}
+.act-dance.dance-waltz .fx-sparkles{animation:fxTwinkle 2.4s ease-in-out infinite}
+.act-dance.dance-waltz .fx-notes{opacity:0}
+.act-dance.dance-waltz .fx-notes2{opacity:0}
+/* 3. Holiday Disco: rhythmic groove + colorful twinkling glow */
+.act-dance.dance-disco .santa-media{animation:discoGroove .9s ease-in-out infinite, discoGlow 1.6s linear infinite}
+@keyframes discoGroove{
+  0%,100%{transform:translateY(0) scale(1,1)}
+  25%{transform:translateY(-6px) scale(1.02,.985) rotate(-1.2deg)}
+  50%{transform:translateY(0) scale(.99,1.015)}
+  75%{transform:translateY(-6px) scale(1.02,.985) rotate(1.2deg)}
+}
+@keyframes discoGlow{
+  0%{box-shadow:0 0 40px rgba(255,60,90,.85), 0 0 0 4px rgba(255,60,90,.6)}
+  25%{box-shadow:0 0 40px rgba(60,220,120,.85), 0 0 0 4px rgba(60,220,120,.6)}
+  50%{box-shadow:0 0 40px rgba(80,140,255,.85), 0 0 0 4px rgba(80,140,255,.6)}
+  75%{box-shadow:0 0 40px rgba(255,210,60,.85), 0 0 0 4px rgba(255,210,60,.6)}
+  100%{box-shadow:0 0 40px rgba(255,60,90,.85), 0 0 0 4px rgba(255,60,90,.6)}
+}
+/* 4. Sleigh Twist: playful twist */
+.act-dance.dance-sleigh .santa-media{animation:sleighTwist 1.2s ease-in-out infinite; box-shadow:0 0 30px rgba(170,220,255,.55), 0 0 0 3px rgba(200,235,255,.45)}
+@keyframes sleighTwist{
+  0%,100%{transform:rotate(0) translateX(0)}
+  20%{transform:rotate(-4deg) translateX(-8px) scale(1.01)}
+  40%{transform:rotate(3deg) translateX(6px)}
+  60%{transform:rotate(-3deg) translateX(-6px)}
+  80%{transform:rotate(4deg) translateX(8px) scale(1.01)}
+}
+.santa-media::after{content:""; position:absolute; inset:0; pointer-events:none; opacity:0; border-radius:inherit;
+  background-image:radial-gradient(circle, rgba(255,255,255,.95) 0 2.5px, transparent 3.5px), radial-gradient(circle, rgba(255,255,255,.8) 0 1.8px, transparent 2.8px);
+  background-size:70px 70px, 46px 46px; background-position:0 -70px, 20px -46px}
+.santa-media{position:relative}
+.act-dance.dance-sleigh .santa-media::after{opacity:1; animation:snowBurst 1.4s linear infinite}
+@keyframes snowBurst{from{background-position:0 -70px, 20px -46px}to{background-position:12px 210px, 8px 184px}}
+/* 5. Silent Night: cozy warm lantern glow + slow sway */
+.act-dance.dance-silent .santa-media{animation:silentSway 5.2s ease-in-out infinite, lanternGlow 4s ease-in-out infinite}
+@keyframes silentSway{
+  0%,100%{transform:rotate(-1.2deg) translateX(-3px)}
+  50%{transform:rotate(1.2deg) translateX(3px)}
+}
+@keyframes lanternGlow{
+  0%,100%{box-shadow:0 0 26px rgba(255,180,90,.45), 0 0 0 3px rgba(255,190,110,.35)}
+  50%{box-shadow:0 0 54px rgba(255,196,110,.8), 0 0 0 4px rgba(255,206,130,.55)}
+}
+.act-dance.dance-silent .fx-notes, .act-dance.dance-silent .fx-notes2{animation-duration:4.4s}

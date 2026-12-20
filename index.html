@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#0b1a3a">
 <title>Talking Santa</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎅</text></svg>">
-<link rel="stylesheet" href="style.css?v=20261220a">
+<link rel="stylesheet" href="style.css?v=20261220b">
 </head>
 <body>
 <canvas id="snow" aria-hidden="true"></canvas>
@@ -83,8 +83,20 @@
     </div>
   </div>
 
+  <div class="dance-picker hidden" id="dancePicker" role="group" aria-label="Choose a Christmas dance">
+    <div class="dp-title">Pick a dance! 🎄</div>
+    <div class="dp-pills">
+      <button class="dance-pill" data-dance="jingle" aria-pressed="false"><span aria-hidden="true">🔔</span> Jingle Bells</button>
+      <button class="dance-pill" data-dance="waltz" aria-pressed="false"><span aria-hidden="true">❄️</span> Merry Waltz</button>
+      <button class="dance-pill" data-dance="disco" aria-pressed="false"><span aria-hidden="true">🪩</span> Holiday Disco</button>
+      <button class="dance-pill" data-dance="sleigh" aria-pressed="false"><span aria-hidden="true">🛷</span> Sleigh Twist</button>
+      <button class="dance-pill" data-dance="silent" aria-pressed="false"><span aria-hidden="true">🌟</span> Silent Night</button>
+      <button class="dance-stop hidden" id="danceStopBtn" aria-label="Stop dancing"><span aria-hidden="true">⏹</span> Stop</button>
+    </div>
+  </div>
+
   <nav class="magic" id="twoButtons" aria-label="Dance and Game">
-    <button class="magic-btn m-dance" id="danceBtn" aria-pressed="false"><span class="mb-icon" aria-hidden="true">💃</span><span class="mb-text">Dance</span></button>
+    <button class="magic-btn m-dance" id="danceBtn" aria-pressed="false" aria-expanded="false" aria-controls="dancePicker"><span class="mb-icon" aria-hidden="true">💃</span><span class="mb-text">Dance</span></button>
     <button class="magic-btn m-game" id="gameBtn"><span class="mb-icon" aria-hidden="true">🎁</span><span class="mb-text">Game</span></button>
   </nav>
 
@@ -143,7 +155,7 @@
       <button id="saveSettingsBtn" type="button" class="btn primary">Save</button>
     </div>
     <button id="closeSettings" class="close-x" aria-label="Close">✕</button>
-    <p class="version-tag" id="versionTag">Talking Santa v3.4</p>
+    <p class="version-tag" id="versionTag">Talking Santa v3.5</p>
   </div>
 </div>
 
@@ -167,6 +179,6 @@
   </div>
 </div>
 
-<script src="app.js?v=20261220a"></script>
+<script src="app.js?v=20261220b"></script>
 </body>
 </html>

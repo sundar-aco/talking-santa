@@ -24,7 +24,7 @@
   ];
   var API_BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
   var ACTIONS = ["wave", "laugh", "nod", "dance", "none"];
-  var ACTION_MS = { wave: 2500, laugh: 2700, nod: 1900, dance: 11500 };
+  var ACTION_MS = { wave: 2500, laugh: 2700, nod: 1900, dance: 45000 };   // v3.5: safety cap only; each tune ends itself via onEnded
   var BT = String.fromCharCode(96);
 
   // Storage: localStorage, with an in-memory fallback when the browser blocks it
@@ -44,7 +44,20 @@
     catch (e) { storageBlocked = true; memStore[k] = null; }
   }
   // Pasted keys from phones often carry spaces, newlines, quotes or zero-width characters.
-  function cleanKey(k) { return String(k || "").replace(/[\s\u200b-\u200d\ufeff"'`]/g, ""); }
+  // Pasted keys from phones often carry spaces, newlines, smart quotes, labels or zero-width characters.
+  // v3.5: also extract the key token itself when the user pasted surrounding text.
+  // Supports classic Google keys (AIza...) and newer AI Studio authorization keys (AQ....).
+  function cleanKey(k) {
+    var s = String(k || "")
+      .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, "")
+      .replace(/[\u2018\u2019\u201a\u201b\u2032]/g, "'")
+      .replace(/[\u201c\u201d\u201e\u201f\u2033]/g, '"');
+    var m = s.match(/AIza[0-9A-Za-z_\-]{20,}/);
+    if (m) return m[0];
+    m = s.match(/AQ\.[0-9A-Za-z_.\-]{20,}/);
+    if (m) return m[0].replace(/\.+$/, "");
+    return s.replace(/[\s"'`]/g, "");
+  }
 
   var settings = {
     key: cleanKey(lsGet(LS.key, "")),
@@ -54,6 +67,7 @@
     pitch: parseFloat(lsGet(LS.pitch, "0.6")) || 0.6,
     onlineVoice: lsGet(LS.online, "gemini")
   };
+  if (settings.key && settings.key !== lsGet(LS.key, "")) lsSet(LS.key, settings.key);
   if (MODELS.indexOf(settings.model) === -1) settings.model = MODELS[0];
   // v3.2: the old default "auto" becomes the new default "gemini" (Gemini elderly Santa voice when a key is saved).
   if (settings.onlineVoice === "auto" && lsGet("talkingSanta.voiceModeV32", "") !== "1") settings.onlineVoice = "gemini";
@@ -102,7 +116,7 @@
   }
   function clearAction() {
     var wasDance = santaWrap.classList.contains("act-dance");
-    santaWrap.classList.remove("act-wave", "act-laugh", "act-nod", "act-dance");
+    santaWrap.classList.remove("act-wave", "act-laugh", "act-nod", "act-dance", "dance-jingle", "dance-waltz", "dance-disco", "dance-sleigh", "dance-silent");
     if (actionTimer) { clearTimeout(actionTimer); actionTimer = null; }
     if (wasDance) {
       stopDanceMusic();
@@ -117,7 +131,10 @@
     santaWrap.classList.add("act-" + a);
     emit("santa:action", a);
     if (a === "dance") {
+      var dstyle = DANCE_TUNES[opts.style] ? opts.style : "jingle";
+      santaWrap.classList.add("dance-" + dstyle);
       startDanceMusic({
+        style: dstyle,
         gain: opts.soft ? 0.18 : 0.38,
         onEnded: function () { clearAction(); }
       });
@@ -186,6 +203,18 @@
     return SYSTEM_PROMPT + (k ? " " + k : "") + (extra ? " " + extra : "");
   }
 
+  // v3.5: decide whether a Gemini error is really about the API key itself.
+  function isKeyError(status, data, msg) {
+    var err = (data && data.error) || {};
+    var reasons = [];
+    (err.details || []).forEach(function (d) { if (d && d.reason) reasons.push(String(d.reason)); });
+    var text = String(msg || "") + " " + reasons.join(" ");
+    if (/api[ _-]?key|API_KEY|ACCESS_TOKEN_TYPE_UNSUPPORTED|leaked|credential/i.test(text)) return status === 400 || status === 401 || status === 403;
+    if (status === 401) return true;
+    // 403 "Permission denied" without any key wording may be model/project specific: try other models first.
+    return false;
+  }
+
   function callGemini(userText, keyOverride, opts) {
     opts = opts || {};
     var key = keyOverride || settings.key;
@@ -226,8 +255,13 @@
           if (!res.ok) {
             var msg = (data && data.error && data.error.message) || ("HTTP " + res.status);
             var err = new Error(msg); err.status = res.status;
-            if ((res.status === 400 && /api key/i.test(msg)) || res.status === 401 || res.status === 403) { err.badKey = true; throw err; }
-            if (res.status === 404 || res.status === 429 || res.status === 500 || res.status === 503) { lastErr = err; return attempt(i + 1); }
+            var keyErr = isKeyError(res.status, data, msg);
+            if (keyErr) err.badKey = true;
+            // Key errors and model-specific 401/403/404/429/5xx: try the remaining fallback models first.
+            if (keyErr || res.status === 401 || res.status === 403 || res.status === 404 || res.status === 429 || res.status === 500 || res.status === 503) {
+              if (!(lastErr && lastErr.badKey && !keyErr)) lastErr = err;
+              return attempt(i + 1);
+            }
             if (res.status === 400 && body.generationConfig.responseSchema) { delete body.generationConfig.responseSchema; return attempt(i); }
             throw err;
           }
@@ -295,8 +329,13 @@
           if (!res.ok) {
             var msg = (data && data.error && data.error.message) || ("HTTP " + res.status);
             var err = new Error(msg); err.status = res.status;
-            if ((res.status === 400 && /api key/i.test(msg)) || res.status === 401 || res.status === 403) { err.badKey = true; throw err; }
-            if (res.status === 404 || res.status === 429 || res.status === 500 || res.status === 503) { lastErr = err; return attempt(i + 1); }
+            var keyErr = isKeyError(res.status, data, msg);
+            if (keyErr) err.badKey = true;
+            // Key errors and model-specific 401/403/404/429/5xx: try the remaining fallback models first.
+            if (keyErr || res.status === 401 || res.status === 403 || res.status === 404 || res.status === 429 || res.status === 500 || res.status === 503) {
+              if (!(lastErr && lastErr.badKey && !keyErr)) lastErr = err;
+              return attempt(i + 1);
+            }
             if (res.status === 400 && body.generationConfig.responseSchema) { delete body.generationConfig.responseSchema; return attempt(i); }
             throw err;
           }
@@ -319,8 +358,16 @@
     return attempt(0);
   }
 
+  function shortErr(err) {
+    var m = String((err && err.message) || "").replace(/\s+/g, " ").trim();
+    if (m.length > 160) m = m.slice(0, 157) + "...";
+    return m;
+  }
   function friendlyError(err) {
-    if (err && err.badKey) return "Santa can't use that Gemini key. Please open Settings (gear icon) and paste a valid key.";
+    if (err && err.badKey) {
+      var why = shortErr(err);
+      return "Santa can't use that Gemini key" + (why ? " (" + why + ")" : "") + ". Open Settings ⚙️ to check it, or create a new key at aistudio.google.com/apikey and paste it.";
+    }
     if (err && err.status === 429) return "Santa has used up today's free Gemini limit, or is getting too many requests. Please try again a bit later.";
     if (err && err.network) return err.message;
     return "Ho ho... Santa couldn't answer just now. " + (err && err.message ? "(" + err.message.slice(0, 160) + ")" : "");
@@ -480,7 +527,94 @@
     }
     danceNodes = [];
     if (danceMasterGain) { try { danceMasterGain.disconnect(); } catch (e) {} danceMasterGain = null; }
-    window.__santaDanceAudio = { playing: false, ctxState: sharedAudioCtx ? sharedAudioCtx.state : "none", notesScheduled: 0 };
+    window.__santaDanceAudio = { playing: false, ctxState: sharedAudioCtx ? sharedAudioCtx.state : "none", notesScheduled: 0, style: null };
+  }
+
+  // v3.5: five Christmas dance tunes (Web Audio API, no external files).
+  var NOTE_HZ = (function () {
+    var names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"], out = {};
+    for (var o = 2; o <= 6; o++) for (var i = 0; i < 12; i++) {
+      out[names[i] + o] = 440 * Math.pow(2, ((o + 1) * 12 + i - 69) / 12);
+    }
+    return out;
+  })();
+  function hz(n) { return typeof n === "number" ? n : (NOTE_HZ[n] || 0); }
+  // melodies: [note, beats]; 0 = rest
+  var DANCE_TUNES = {
+    jingle: { bpm: 168, wave: "triangle", harm: 0.18, bells: "every", bass: ["C3", "C3", "C3", "C3", "F3", "C3", "G3", "G3", "C3", "C3", "C3", "C3", "F3", "C3", "G3", "C3"], melody: [
+      ["E5",1],["E5",1],["E5",2], ["E5",1],["E5",1],["E5",2], ["E5",1],["G5",1],["C5",1.5],["D5",0.5],["E5",4],
+      ["F5",1],["F5",1],["F5",1.5],["F5",0.5], ["F5",1],["E5",1],["E5",1],["E5",0.5],["E5",0.5], ["E5",1],["D5",1],["D5",1],["E5",1],["D5",2],["G5",2],
+      ["E5",1],["E5",1],["E5",2], ["E5",1],["E5",1],["E5",2], ["E5",1],["G5",1],["C5",1.5],["D5",0.5],["E5",4],
+      ["F5",1],["F5",1],["F5",1.5],["F5",0.5], ["F5",1],["E5",1],["E5",1],["E5",0.5],["E5",0.5], ["G5",1],["G5",1],["F5",1],["D5",1],["C5",4] ] },
+    // We Wish You a Merry Christmas (3/4 waltz)
+    waltz: { bpm: 168, wave: "sine", harm: 0.25, bells: "none", waltz: true, bass: ["C3","F3","G3","C3","F3","C3","G3","C3", "C3","F3","C3","G3","C3"], melody: [
+      ["G4",1], ["C5",1],["C5",0.5],["D5",0.5],["C5",0.5],["B4",0.5], ["A4",1],["A4",1],["A4",1],
+      ["D5",1],["D5",0.5],["E5",0.5],["D5",0.5],["C5",0.5], ["B4",1],["G4",1],["G4",1],
+      ["E5",1],["E5",0.5],["F5",0.5],["E5",0.5],["D5",0.5], ["C5",1],["A4",1],["G4",0.5],["G4",0.5],
+      ["A4",1],["D5",1],["B4",1], ["C5",2],["G4",1],
+      ["C5",1],["C5",0.5],["D5",0.5],["C5",0.5],["B4",0.5], ["A4",1],["A4",1],["A4",1],
+      ["D5",1],["D5",0.5],["E5",0.5],["D5",0.5],["C5",0.5], ["B4",1],["G4",1],["G4",1],
+      ["E5",1],["E5",0.5],["F5",0.5],["E5",0.5],["D5",0.5], ["C5",1],["A4",1],["G4",0.5],["G4",0.5],
+      ["A4",1],["D5",1],["B4",1], ["C5",3] ] },
+    // Deck the Halls (lively disco)
+    disco: { bpm: 132, wave: "square", harm: 0.0, bells: "offbeat", disco: true, bass: [], melody: [
+      ["C5",1.5],["B4",0.5],["A4",1],["G4",1], ["F4",1],["G4",1],["A4",1],["F4",1],
+      ["G4",0.75],["A4",0.25],["B4",0.75],["G4",0.25],["A4",1.5],["G4",0.5], ["F4",1],["E4",1],["F4",2],
+      ["C5",1.5],["B4",0.5],["A4",1],["G4",1], ["F4",1],["G4",1],["A4",1],["F4",1],
+      ["G4",0.75],["A4",0.25],["B4",0.75],["G4",0.25],["A4",0.75],["B4",0.25], ["C5",4],
+      ["C5",1.5],["B4",0.5],["A4",1],["G4",1], ["F4",1],["G4",1],["A4",1],["F4",1],
+      ["G4",0.75],["A4",0.25],["B4",0.75],["G4",0.25],["A4",1.5],["G4",0.5], ["F4",1],["E4",1],["F4",2],
+      ["A4",1.5],["A4",0.5],["A4",1],["B4",1], ["C5",1.5],["B4",0.5],["A4",1],["G4",1],
+      ["F4",1],["G4",1],["A4",1],["F4",1], ["G4",1],["C4",1],["F4",1],["E4",1], ["F4",4] ] },
+    // Sleigh Ride inspired gallop with sleigh bells
+    sleigh: { bpm: 150, wave: "triangle", harm: 0.3, bells: "gallop", bass: [], gallop: true, melody: [
+      ["G4",0.5],["G4",0.5],["G4",1],["E4",0.5],["G4",0.5],["C5",1.5],["C5",0.5],
+      ["B4",0.5],["B4",0.5],["B4",1],["G4",0.5],["B4",0.5],["D5",2],
+      ["A4",0.5],["A4",0.5],["A4",1],["F4",0.5],["A4",0.5],["C5",1.5],["B4",0.5],
+      ["A4",0.5],["G4",0.5],["F4",0.5],["E4",0.5],["D4",1],["G4",1],
+      ["G4",0.5],["G4",0.5],["G4",1],["E4",0.5],["G4",0.5],["C5",1.5],["C5",0.5],
+      ["B4",0.5],["B4",0.5],["B4",1],["G4",0.5],["B4",0.5],["D5",2],
+      ["E5",0.5],["E5",0.5],["E5",1],["D5",0.5],["C5",0.5],["B4",1],["A4",1],
+      ["G4",0.5],["A4",0.5],["B4",0.5],["G4",0.5],["C5",2],
+      ["G4",0.5],["G4",0.5],["G4",1],["E4",0.5],["G4",0.5],["C5",1.5],["C5",0.5],
+      ["B4",0.5],["B4",0.5],["B4",1],["G4",0.5],["B4",0.5],["D5",2],
+      ["A4",0.5],["A4",0.5],["A4",1],["F4",0.5],["A4",0.5],["C5",1.5],["B4",0.5],
+      ["A4",0.5],["G4",0.5],["F4",0.5],["E4",0.5],["D4",1],["G4",1],
+      ["C5",0.5],["B4",0.5],["A4",0.5],["G4",0.5],["F4",1],["A4",1],
+      ["G4",0.5],["F4",0.5],["E4",0.5],["D4",0.5],["C4",2] ] },
+    // Silent Night music-box chimes (3/4, slow)
+    silent: { bpm: 96, wave: "sine", harm: 0.0, bells: "none", musicbox: true, bass: ["C3","G3","C3","C3","F3","C3","C3","G3","C3","G3","C3","F3","C3","G3","C3","C3"], melody: [
+      ["G4",1.5],["A4",0.5],["G4",1], ["E4",3], ["G4",1.5],["A4",0.5],["G4",1], ["E4",3],
+      ["D5",2],["D5",1], ["B4",3], ["C5",2],["C5",1], ["G4",3],
+      ["A4",2],["A4",1], ["C5",1.5],["B4",0.5],["A4",1], ["G4",1.5],["A4",0.5],["G4",1], ["E4",3],
+      ["A4",2],["A4",1], ["C5",1.5],["B4",0.5],["A4",1], ["G4",1.5],["A4",0.5],["G4",1], ["E4",3],
+      ["D5",2],["D5",1], ["F5",1.5],["D5",0.5],["B4",1], ["C5",3], ["E5",3],
+      ["C5",1.5],["G4",0.5],["E4",1], ["G4",1.5],["F4",0.5],["D4",1], ["C4",3] ] }
+  };
+
+  function makeNoiseBuffer(ctx, seconds, decay) {
+    var len = Math.max(1, Math.floor(ctx.sampleRate * seconds));
+    var buf = ctx.createBuffer(1, len, ctx.sampleRate), ch = buf.getChannelData(0);
+    for (var s = 0; s < len; s++) ch[s] = (Math.random() * 2 - 1) * Math.exp(-s / (len * decay));
+    return buf;
+  }
+  function bellHit(ctx, master, buf, t, gain, freq) {
+    var src = ctx.createBufferSource(); src.buffer = buf;
+    var bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.setValueAtTime(freq || 6200, t); bp.Q.setValueAtTime(2.5, t);
+    var g = ctx.createGain(); g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.001, t + buf.duration);
+    src.connect(bp); bp.connect(g); g.connect(master);
+    src.start(t);
+    danceNodes.push(src, bp, g);
+  }
+  function tone(ctx, master, t, dur, freq, type, vol, attack, release) {
+    var osc = ctx.createOscillator(), g = ctx.createGain();
+    osc.type = type; osc.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.0008, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + (attack || 0.018));
+    g.gain.exponentialRampToValueAtTime(0.0008, t + Math.max(0.08, dur));
+    osc.connect(g); g.connect(master);
+    osc.start(t); osc.stop(t + dur + 0.05);
+    danceNodes.push(osc, g);
   }
 
   function startDanceMusic(opts) {
@@ -488,96 +622,120 @@
     stopDanceMusic();
     var ctx = ensureAudioCtx();
     if (!ctx) return false;
+    var style = DANCE_TUNES[opts.style] ? opts.style : "jingle";
+    var T = DANCE_TUNES[style];
     try {
       var master = ctx.createGain();
       var vol = typeof opts.gain === "number" ? opts.gain : 0.38;
+      if (style === "silent") vol *= 0.85;
       master.gain.setValueAtTime(vol, ctx.currentTime);
       master.connect(ctx.destination);
       danceMasterGain = master;
       dancePlaying = true;
 
-      // Jingle Bells chorus in C major (frequencies in Hz, durations in beats at 168 BPM)
-      var N = {
-        C3: 130.81, F3: 174.61, G3: 196.00,
-        C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99
-      };
-      var melody = [
-        // Jingle bells, jingle bells, jingle all the way!
-        [N.E5, 1], [N.E5, 1], [N.E5, 2],
-        [N.E5, 1], [N.E5, 1], [N.E5, 2],
-        [N.E5, 1], [N.G5, 1], [N.C5, 1.5], [N.D5, 0.5], [N.E5, 4],
-        // Oh what fun it is to ride in a one-horse open sleigh, hey!
-        [N.F5, 1], [N.F5, 1], [N.F5, 1.5], [N.F5, 0.5],
-        [N.F5, 1], [N.E5, 1], [N.E5, 1], [N.E5, 0.5], [N.E5, 0.5],
-        [N.E5, 1], [N.D5, 1], [N.D5, 1], [N.E5, 1], [N.D5, 2], [N.G5, 2],
-        // Jingle bells, jingle bells, jingle all the way!
-        [N.E5, 1], [N.E5, 1], [N.E5, 2],
-        [N.E5, 1], [N.E5, 1], [N.E5, 2],
-        [N.E5, 1], [N.G5, 1], [N.C5, 1.5], [N.D5, 0.5], [N.E5, 4],
-        // Oh what fun it is to ride in a one-horse open sleigh!
-        [N.F5, 1], [N.F5, 1], [N.F5, 1.5], [N.F5, 0.5],
-        [N.F5, 1], [N.E5, 1], [N.E5, 1], [N.E5, 0.5], [N.E5, 0.5],
-        [N.G5, 1], [N.G5, 1], [N.F5, 1], [N.D5, 1], [N.C5, 4]
-      ];
-      var beat = 60 / 168; // ~0.357s per beat -> ~11.4s total
+      var beat = 60 / T.bpm;
       var t0 = ctx.currentTime + 0.04;
       var t = t0;
-
-      // Schedule cheerful bell-like melody
+      var melody = T.melody;
       for (var i = 0; i < melody.length; i++) {
-        var freq = melody[i][0], dur = melody[i][1] * beat;
-        var osc = ctx.createOscillator();
-        var harm = ctx.createOscillator();
-        var g = ctx.createGain();
-        osc.type = "triangle"; osc.frequency.setValueAtTime(freq, t);
-        harm.type = "sine"; harm.frequency.setValueAtTime(freq * 2, t);
-        var hg = ctx.createGain(); hg.gain.setValueAtTime(0.18, t);
-        g.gain.setValueAtTime(0.001, t);
-        g.gain.linearRampToValueAtTime(0.65, t + 0.018);
-        g.gain.exponentialRampToValueAtTime(0.001, t + Math.max(0.12, dur * 0.92));
-        osc.connect(g); harm.connect(hg); hg.connect(g); g.connect(master);
-        osc.start(t); osc.stop(t + dur + 0.02);
-        harm.start(t); harm.stop(t + dur + 0.02);
-        danceNodes.push(osc, harm, g, hg);
+        var f = hz(melody[i][0]), dur = melody[i][1] * beat;
+        if (f) {
+          if (T.musicbox) {
+            // music box: bright bell tone with fast attack and long shimmering decay
+            tone(ctx, master, t, Math.max(dur * 1.6, 1.1), f, "sine", 0.55, 0.004);
+            tone(ctx, master, t, Math.max(dur * 0.9, 0.5), f * 3, "sine", 0.08, 0.003);
+          } else if (T.disco) {
+            tone(ctx, master, t, dur * 0.85, f, "square", 0.16, 0.01);
+            tone(ctx, master, t, dur * 0.9, f, "triangle", 0.42, 0.01);
+          } else {
+            var osc = ctx.createOscillator(), g = ctx.createGain();
+            osc.type = T.wave; osc.frequency.setValueAtTime(f, t);
+            if (T.harm) {
+              var harm = ctx.createOscillator(), hg = ctx.createGain();
+              harm.type = "sine"; harm.frequency.setValueAtTime(f * 2, t); hg.gain.setValueAtTime(T.harm, t);
+              harm.connect(hg); hg.connect(g);
+              harm.start(t); harm.stop(t + dur + 0.02);
+              danceNodes.push(harm, hg);
+            }
+            g.gain.setValueAtTime(0.001, t);
+            g.gain.linearRampToValueAtTime(T.waltz ? 0.5 : 0.65, t + 0.018);
+            g.gain.exponentialRampToValueAtTime(0.001, t + Math.max(0.12, dur * 0.92));
+            osc.connect(g); g.connect(master);
+            osc.start(t); osc.stop(t + dur + 0.02);
+            danceNodes.push(osc, g);
+          }
+        }
         t += dur;
       }
+      var totalBeats = (t - t0) / beat;
 
-      // Warm accompaniment bass on each 4-beat bar
-      var bassBars = [N.C3, N.C3, N.C3, N.C3, N.F3, N.C3, N.G3, N.G3, N.C3, N.C3, N.C3, N.C3, N.F3, N.C3, N.G3, N.C3];
-      for (var b = 0; b < bassBars.length; b++) {
-        var bt = t0 + b * 4 * beat;
-        var bOsc = ctx.createOscillator(), bG = ctx.createGain();
-        bOsc.type = "sine"; bOsc.frequency.setValueAtTime(bassBars[b], bt);
-        bG.gain.setValueAtTime(0.001, bt);
-        bG.gain.linearRampToValueAtTime(0.32, bt + 0.03);
-        bG.gain.exponentialRampToValueAtTime(0.001, bt + 3.6 * beat);
-        bOsc.connect(bG); bG.connect(master);
-        bOsc.start(bt); bOsc.stop(bt + 3.8 * beat);
-        danceNodes.push(bOsc, bG);
+      // accompaniment
+      if (T.waltz) {
+        // oom-pah-pah: bass on beat 1, soft chords on beats 2 and 3
+        var chords = { C3: ["E4", "G4"], F3: ["A4", "C5"], G3: ["D4", "G4"] };
+        var bars = Math.ceil(totalBeats / 3);
+        for (var w = 0; w < bars; w++) {
+          var root = T.bass[w % T.bass.length], bt = t0 + w * 3 * beat;
+          tone(ctx, master, bt, beat * 0.95, hz(root), "sine", 0.42, 0.02);
+          for (var c = 1; c <= 2; c++) {
+            var ch = chords[root] || chords.C3;
+            for (var q = 0; q < ch.length; q++) tone(ctx, master, bt + c * beat, beat * 0.6, hz(ch[q]), "triangle", 0.1, 0.01);
+          }
+        }
+      } else if (T.disco) {
+        // disco bass: octave bounce on eighth notes + hi-hat/clap pattern
+        var roots = ["C2", "C2", "F2", "C2", "G2", "G2", "C2", "C2"];
+        var eighths = Math.floor(totalBeats * 2);
+        for (var e = 0; e < eighths; e++) {
+          var r = roots[Math.floor(e / 8) % roots.length];
+          var bf = hz(r) * (e % 2 ? 2 : 1);
+          tone(ctx, master, t0 + e * beat / 2, beat * 0.42, bf, "sawtooth", 0.2, 0.006);
+        }
+        var hat = makeNoiseBuffer(ctx, 0.05, 0.25), clap = makeNoiseBuffer(ctx, 0.12, 0.3);
+        for (var hb = 0; hb < Math.floor(totalBeats); hb++) {
+          bellHit(ctx, master, hat, t0 + (hb + 0.5) * beat, 0.16, 8000);
+          if (hb % 2 === 1) bellHit(ctx, master, clap, t0 + hb * beat, 0.22, 1800);
+        }
+      } else if (T.gallop) {
+        var groots = ["C3", "C3", "G3", "G3", "F3", "G3", "C3", "G3"];
+        for (var gb = 0; gb < Math.floor(totalBeats); gb++) {
+          var gr = groots[Math.floor(gb / 2) % groots.length];
+          tone(ctx, master, t0 + gb * beat, beat * 0.35, hz(gr), "triangle", 0.3, 0.01);
+          tone(ctx, master, t0 + (gb + 0.5) * beat, beat * 0.25, hz(gr) * 1.5, "triangle", 0.16, 0.008);
+        }
+      } else if (T.bass && T.bass.length) {
+        var barLen = T.musicbox ? 3 : 4;
+        var nb = Math.ceil(totalBeats / barLen);
+        for (var b = 0; b < nb; b++) {
+          var btf = t0 + b * barLen * beat;
+          tone(ctx, master, btf, barLen * beat * 0.9, hz(T.bass[b % T.bass.length]), "sine", T.musicbox ? 0.16 : 0.32, 0.03);
+          if (T.musicbox) { // gentle harp-like chord tones
+            var rootName = T.bass[b % T.bass.length];
+            var third = rootName === "F3" ? "A4" : rootName === "G3" ? "B4" : "E4";
+            tone(ctx, master, btf + beat, beat * 1.4, hz(third), "sine", 0.1, 0.005);
+            tone(ctx, master, btf + 2 * beat, beat * 1.4, hz(rootName) * 3, "sine", 0.08, 0.005);
+          }
+        }
       }
 
-      // Sleigh-bell shimmer on every beat
-      var totalBeats = Math.round((t - t0) / beat);
-      var noiseLen = Math.floor(ctx.sampleRate * 0.07);
-      var noiseBuf = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
-      var ch = noiseBuf.getChannelData(0);
-      for (var s = 0; s < noiseLen; s++) ch[s] = (Math.random() * 2 - 1) * Math.exp(-s / (noiseLen * 0.35));
-      for (var sb = 0; sb < totalBeats; sb++) {
-        var st = t0 + sb * beat;
-        var srcNode = ctx.createBufferSource();
-        srcNode.buffer = noiseBuf;
-        var hp = ctx.createBiquadFilter();
-        hp.type = "bandpass"; hp.frequency.setValueAtTime(6200, st); hp.Q.setValueAtTime(2.5, st);
-        var sg = ctx.createGain();
-        sg.gain.setValueAtTime(sb % 2 === 0 ? 0.22 : 0.12, st);
-        sg.gain.exponentialRampToValueAtTime(0.001, st + 0.07);
-        srcNode.connect(hp); hp.connect(sg); sg.connect(master);
-        srcNode.start(st);
-        danceNodes.push(srcNode, hp, sg);
+      // sleigh-bell shimmer
+      if (T.bells !== "none") {
+        var noiseBuf = makeNoiseBuffer(ctx, 0.07, 0.35);
+        if (T.bells === "gallop") {
+          for (var sb = 0; sb < Math.floor(totalBeats * 2); sb++) {
+            var pos = sb % 2;
+            bellHit(ctx, master, noiseBuf, t0 + sb * beat / 2, pos ? 0.2 : 0.12, 6400);
+          }
+        } else {
+          for (var s2 = 0; s2 < Math.round(totalBeats); s2++) {
+            if (T.bells === "offbeat") bellHit(ctx, master, noiseBuf, t0 + (s2 + 0.5) * beat, 0.14, 7000);
+            else bellHit(ctx, master, noiseBuf, t0 + s2 * beat, s2 % 2 === 0 ? 0.22 : 0.12, 6200);
+          }
+        }
       }
 
       var totalMs = Math.ceil((t - t0) * 1000) + 150;
-      window.__santaDanceAudio = { playing: true, ctxState: ctx.state, notesScheduled: melody.length };
+      window.__santaDanceAudio = { playing: true, ctxState: ctx.state, notesScheduled: melody.length, style: style, durationMs: totalMs };
       danceEndTimer = setTimeout(function () {
         stopDanceMusic();
         if (opts.onEnded) opts.onEnded();
@@ -1536,34 +1694,69 @@
     setTimeout(function () { if (!settings.key) openSettings(); }, 800);
   }
 
-  // ================= v3.4: Dance button (real Santa + Jingle Bells music) =================
+  // ================= v3.5: Dance button + Dance Picker (5 Christmas dances, real Santa) =================
   var danceBtn = $("danceBtn"), danceBtnTimer = null;
+  var dancePicker = $("dancePicker"), danceStopBtn = $("danceStopBtn");
+  var DANCE_CLASSES = ["dance-jingle", "dance-waltz", "dance-disco", "dance-sleigh", "dance-silent"];
   function setDanceBtn(on) {
     if (!danceBtn) return;
     danceBtn.classList.toggle("on", on);
     danceBtn.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+  function currentDanceStyle() {
+    for (var i = 0; i < DANCE_CLASSES.length; i++) if (santaWrap.classList.contains(DANCE_CLASSES[i])) return DANCE_CLASSES[i].slice(6);
+    return null;
+  }
+  function highlightDancePill(style) {
+    if (!dancePicker) return;
+    var pills = dancePicker.querySelectorAll(".dance-pill");
+    for (var i = 0; i < pills.length; i++) {
+      var on = !!style && pills[i].getAttribute("data-dance") === style;
+      pills[i].classList.toggle("active", on);
+      pills[i].setAttribute("aria-pressed", on ? "true" : "false");
+    }
+    if (danceStopBtn) danceStopBtn.classList.toggle("hidden", !style);
+  }
+  function setPickerOpen(open) {
+    if (!dancePicker) return;
+    dancePicker.classList.toggle("hidden", !open);
+    if (danceBtn) danceBtn.setAttribute("aria-expanded", open ? "true" : "false");
   }
   function stopDance() {
     clearTimeout(danceBtnTimer); danceBtnTimer = null;
     stopDanceMusic();
     if (santaWrap.classList.contains("act-dance")) clearAction();
     setDanceBtn(false);
+    highlightDancePill(null);
   }
-  function startDance() {
+  function startDance(style) {
+    style = DANCE_TUNES[style] ? style : "jingle";
     stopRecognition();
     stopSpeaking();
     stopDance();
-    playAction("dance", { soft: false });
+    playAction("dance", { soft: false, style: style });
     setDanceBtn(true);
-    danceBtnTimer = setTimeout(function () { danceBtnTimer = null; setDanceBtn(false); }, ACTION_MS.dance + 200);
+    highlightDancePill(style);
+    danceBtnTimer = setTimeout(function () { danceBtnTimer = null; setDanceBtn(false); highlightDancePill(null); }, ACTION_MS.dance + 600);
   }
   if (danceBtn) danceBtn.addEventListener("click", function () {
     unlockAudio();
-    if (santaWrap.classList.contains("act-dance")) stopDance();
-    else startDance();
+    var open = dancePicker && dancePicker.classList.contains("hidden");
+    setPickerOpen(!!open);
+    if (!open) return;
+    highlightDancePill(currentDanceStyle());
   });
-  document.addEventListener("santa:danceend", function () { clearTimeout(danceBtnTimer); danceBtnTimer = null; setDanceBtn(false); });
-  document.addEventListener("santa:stop", function () { clearTimeout(danceBtnTimer); danceBtnTimer = null; setDanceBtn(false); });
+  if (dancePicker) dancePicker.addEventListener("click", function (e) {
+    var pill = e.target && e.target.closest ? e.target.closest(".dance-pill") : null;
+    if (!pill) return;
+    unlockAudio();
+    var style = pill.getAttribute("data-dance");
+    if (currentDanceStyle() === style && santaWrap.classList.contains("act-dance")) { stopDance(); return; }
+    startDance(style);   // starts, or switches smoothly to the new dance & tune
+  });
+  if (danceStopBtn) danceStopBtn.addEventListener("click", function () { stopDance(); });
+  document.addEventListener("santa:danceend", function () { clearTimeout(danceBtnTimer); danceBtnTimer = null; setDanceBtn(false); highlightDancePill(null); });
+  document.addEventListener("santa:stop", function () { clearTimeout(danceBtnTimer); danceBtnTimer = null; setDanceBtn(false); highlightDancePill(null); });
 
   // ================= v3.3: Game button - Catch the Falling Gifts =================
   (function () {
@@ -1705,5 +1898,5 @@
     scheduleRestart: scheduleRestart, isHandsFree: function () { return handsFree; }, showReply: showReply, showHeard: showHeard,
     setStatus: setStatus, idleStatus: idleStatus, openSettings: openSettings, setKidInfo: function (fn) { kidInfo = fn; },
     scoreVoice: scoreVoice, setVoices: function (list) { voices = list || []; }, getVoices: function () { return voices; },
-    langName: langName, emit: emit, pickMaleVoice: pickMaleVoice, onlineRate: onlineRate, getAudio: function () { return ttsAudio; }, toggleHandsFree: toggleHandsFree, isHandsFree: function () { return handsFree; }, ttsUrl: ttsUrl, splitChunks: splitChunks, parseSantaJson: parseSantaJson, playAction: playAction, setState: setState, pickVoice: pickVoice, handleUserText: handleUserText, handleUserAudio: handleUserAudio, callGeminiAudio: callGeminiAudio, startDance: startDance, stopDance: stopDance, startListening: startListening, resetMicMode: function () { preferMediaRecorder = IS_IOS_CHROME; } };
+    langName: langName, emit: emit, pickMaleVoice: pickMaleVoice, onlineRate: onlineRate, getAudio: function () { return ttsAudio; }, toggleHandsFree: toggleHandsFree, isHandsFree: function () { return handsFree; }, ttsUrl: ttsUrl, splitChunks: splitChunks, parseSantaJson: parseSantaJson, playAction: playAction, setState: setState, pickVoice: pickVoice, handleUserText: handleUserText, handleUserAudio: handleUserAudio, callGeminiAudio: callGeminiAudio, startDance: startDance, stopDance: stopDance, currentDanceStyle: currentDanceStyle, startListening: startListening, resetMicMode: function () { preferMediaRecorder = IS_IOS_CHROME; } };
 })();
