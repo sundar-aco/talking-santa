@@ -24,7 +24,7 @@
   ];
   var API_BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
   var ACTIONS = ["wave", "laugh", "nod", "dance", "none"];
-  var ACTION_MS = { wave: 2500, laugh: 2700, nod: 1900, dance: 3400 };
+  var ACTION_MS = { wave: 2500, laugh: 2700, nod: 1900, dance: 11500 };
   var BT = String.fromCharCode(96);
 
   // Storage: localStorage, with an in-memory fallback when the browser blocks it
@@ -104,16 +104,25 @@
     var wasDance = santaWrap.classList.contains("act-dance");
     santaWrap.classList.remove("act-wave", "act-laugh", "act-nod", "act-dance");
     if (actionTimer) { clearTimeout(actionTimer); actionTimer = null; }
-    if (wasDance) { emit("santa:danceend"); santaWrap.classList.remove("show-dancer"); }
+    if (wasDance) {
+      stopDanceMusic();
+      emit("santa:danceend");
+    }
   }
-  function playAction(a) {
+  function playAction(a, opts) {
     if (!a || a === "none" || !ACTION_MS[a]) return;
+    opts = opts || {};
     clearAction();
     void santaWrap.offsetWidth;
     santaWrap.classList.add("act-" + a);
     emit("santa:action", a);
-    if (a === "dance") santaWrap.classList.add("show-dancer");   // v3.3: articulated dancing Santa
-    actionTimer = setTimeout(clearAction, a === "dance" ? 6500 : ACTION_MS[a]);
+    if (a === "dance") {
+      startDanceMusic({
+        gain: opts.soft ? 0.18 : 0.38,
+        onEnded: function () { clearAction(); }
+      });
+    }
+    actionTimer = setTimeout(clearAction, ACTION_MS[a]);
   }
   function setStatus(t) { statusEl.textContent = t; }
   function showReply(t, isErr) { replyEl.textContent = t; replyEl.classList.toggle("error", !!isErr); }
@@ -159,6 +168,7 @@
     var action = typeof obj.action === "string" ? obj.action.trim().toLowerCase() : "none";
     if (ACTIONS.indexOf(action) === -1) action = "none";
     return { reply: reply || "Ho ho ho!", lang: lang, action: action,
+      heard: typeof obj.heard === "string" ? obj.heard.trim() : "",
       answer: typeof obj.answer === "string" ? obj.answer.trim() : "", riddle: obj.riddle === true };
   }
 
@@ -227,6 +237,75 @@
           if (!text) {
             var blocked = (data.promptFeedback && data.promptFeedback.blockReason) || (cand && cand.finishReason);
             if (blocked && blocked !== "STOP") return { reply: "Ho ho ho! Let's talk about something cheerful instead!", lang: "", action: "laugh", model: model };
+            lastErr = new Error("Empty reply from Gemini"); return attempt(i + 1);
+          }
+          var out = parseSantaJson(text);
+          out.model = model;
+          return out;
+        });
+      }, function () {
+        var e = new Error("Could not reach Gemini. Please check your internet connection."); e.network = true; throw e;
+      });
+    }
+    return attempt(0);
+  }
+
+  function callGeminiAudio(base64Audio, mimeType, keyOverride) {
+    var key = keyOverride || settings.key;
+    var cleanMime = String(mimeType || "audio/webm").split(";")[0].trim() || "audio/webm";
+    var fallbackLang = settings.lang !== "auto" ? langName(settings.lang) : (navigator.language || "en-US");
+    var contents = history.slice(-8).map(function (h) { return { role: h.role, parts: [{ text: h.text }] }; });
+    contents.push({
+      role: "user",
+      parts: [
+        { inlineData: { mimeType: cleanMime, data: base64Audio } },
+        { text: "Listen carefully to the spoken audio above. First put a brief transcription of what the user said in the JSON field \"heard\" (in the language they spoke, or empty string if only silence/noise). Then reply as Santa in \"reply\", \"lang\", and \"action\". Fallback language if unclear: " + fallbackLang + "." }
+      ]
+    });
+    var body = {
+      systemInstruction: { parts: [{ text: systemPrompt("Respond ONLY with a JSON object containing \"heard\", \"reply\", \"lang\", and \"action\".") }] },
+      contents: contents,
+      generationConfig: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: "OBJECT",
+          properties: {
+            heard: { type: "STRING" },
+            reply: { type: "STRING" },
+            lang: { type: "STRING" },
+            action: { type: "STRING", enum: ACTIONS }
+          },
+          required: ["heard", "reply", "lang", "action"]
+        },
+        temperature: 0.8,
+        maxOutputTokens: 1024
+      }
+    };
+    var models = modelOrder();
+    var lastErr = null;
+    function attempt(i) {
+      if (i >= models.length) return Promise.reject(lastErr || new Error("No Gemini model worked."));
+      var model = models[i];
+      return fetch(API_BASE + encodeURIComponent(model) + ":generateContent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify(body)
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (!res.ok) {
+            var msg = (data && data.error && data.error.message) || ("HTTP " + res.status);
+            var err = new Error(msg); err.status = res.status;
+            if ((res.status === 400 && /api key/i.test(msg)) || res.status === 401 || res.status === 403) { err.badKey = true; throw err; }
+            if (res.status === 404 || res.status === 429 || res.status === 500 || res.status === 503) { lastErr = err; return attempt(i + 1); }
+            if (res.status === 400 && body.generationConfig.responseSchema) { delete body.generationConfig.responseSchema; return attempt(i); }
+            throw err;
+          }
+          var cand = data.candidates && data.candidates[0];
+          var parts = (cand && cand.content && cand.content.parts) || [];
+          var text = parts.filter(function (p) { return !p.thought && typeof p.text === "string"; }).map(function (p) { return p.text; }).join("");
+          if (!text) {
+            var blocked = (data.promptFeedback && data.promptFeedback.blockReason) || (cand && cand.finishReason);
+            if (blocked && blocked !== "STOP") return { heard: "", reply: "Ho ho ho! Let's talk about something cheerful instead!", lang: "", action: "laugh", model: model };
             lastErr = new Error("Empty reply from Gemini"); return attempt(i + 1);
           }
           var out = parseSantaJson(text);
@@ -373,14 +452,153 @@
       speechPrimed = true;
     } catch (e) {}
   }
+  // Shared Web Audio context for festive dance music & mic silence detection
+  var sharedAudioCtx = null;
+  function ensureAudioCtx() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!sharedAudioCtx || sharedAudioCtx.state === "closed") sharedAudioCtx = new AC();
+      if (sharedAudioCtx.state === "suspended") {
+        var rp = sharedAudioCtx.resume();
+        if (rp && rp.catch) rp.catch(function () {});
+      }
+      return sharedAudioCtx;
+    } catch (e) { return null; }
+  }
+
+  // Cheerful Jingle Bells synthesizer (Web Audio API, no external files)
+  var danceNodes = [], danceEndTimer = null, danceMasterGain = null, dancePlaying = false;
+  window.__santaDanceAudio = { playing: false, ctxState: "uninitialized", notesScheduled: 0 };
+
+  function stopDanceMusic() {
+    clearTimeout(danceEndTimer); danceEndTimer = null;
+    dancePlaying = false;
+    for (var i = 0; i < danceNodes.length; i++) {
+      try { danceNodes[i].stop(); } catch (e) {}
+      try { danceNodes[i].disconnect(); } catch (e) {}
+    }
+    danceNodes = [];
+    if (danceMasterGain) { try { danceMasterGain.disconnect(); } catch (e) {} danceMasterGain = null; }
+    window.__santaDanceAudio = { playing: false, ctxState: sharedAudioCtx ? sharedAudioCtx.state : "none", notesScheduled: 0 };
+  }
+
+  function startDanceMusic(opts) {
+    opts = opts || {};
+    stopDanceMusic();
+    var ctx = ensureAudioCtx();
+    if (!ctx) return false;
+    try {
+      var master = ctx.createGain();
+      var vol = typeof opts.gain === "number" ? opts.gain : 0.38;
+      master.gain.setValueAtTime(vol, ctx.currentTime);
+      master.connect(ctx.destination);
+      danceMasterGain = master;
+      dancePlaying = true;
+
+      // Jingle Bells chorus in C major (frequencies in Hz, durations in beats at 168 BPM)
+      var N = {
+        C3: 130.81, F3: 174.61, G3: 196.00,
+        C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99
+      };
+      var melody = [
+        // Jingle bells, jingle bells, jingle all the way!
+        [N.E5, 1], [N.E5, 1], [N.E5, 2],
+        [N.E5, 1], [N.E5, 1], [N.E5, 2],
+        [N.E5, 1], [N.G5, 1], [N.C5, 1.5], [N.D5, 0.5], [N.E5, 4],
+        // Oh what fun it is to ride in a one-horse open sleigh, hey!
+        [N.F5, 1], [N.F5, 1], [N.F5, 1.5], [N.F5, 0.5],
+        [N.F5, 1], [N.E5, 1], [N.E5, 1], [N.E5, 0.5], [N.E5, 0.5],
+        [N.E5, 1], [N.D5, 1], [N.D5, 1], [N.E5, 1], [N.D5, 2], [N.G5, 2],
+        // Jingle bells, jingle bells, jingle all the way!
+        [N.E5, 1], [N.E5, 1], [N.E5, 2],
+        [N.E5, 1], [N.E5, 1], [N.E5, 2],
+        [N.E5, 1], [N.G5, 1], [N.C5, 1.5], [N.D5, 0.5], [N.E5, 4],
+        // Oh what fun it is to ride in a one-horse open sleigh!
+        [N.F5, 1], [N.F5, 1], [N.F5, 1.5], [N.F5, 0.5],
+        [N.F5, 1], [N.E5, 1], [N.E5, 1], [N.E5, 0.5], [N.E5, 0.5],
+        [N.G5, 1], [N.G5, 1], [N.F5, 1], [N.D5, 1], [N.C5, 4]
+      ];
+      var beat = 60 / 168; // ~0.357s per beat -> ~11.4s total
+      var t0 = ctx.currentTime + 0.04;
+      var t = t0;
+
+      // Schedule cheerful bell-like melody
+      for (var i = 0; i < melody.length; i++) {
+        var freq = melody[i][0], dur = melody[i][1] * beat;
+        var osc = ctx.createOscillator();
+        var harm = ctx.createOscillator();
+        var g = ctx.createGain();
+        osc.type = "triangle"; osc.frequency.setValueAtTime(freq, t);
+        harm.type = "sine"; harm.frequency.setValueAtTime(freq * 2, t);
+        var hg = ctx.createGain(); hg.gain.setValueAtTime(0.18, t);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.65, t + 0.018);
+        g.gain.exponentialRampToValueAtTime(0.001, t + Math.max(0.12, dur * 0.92));
+        osc.connect(g); harm.connect(hg); hg.connect(g); g.connect(master);
+        osc.start(t); osc.stop(t + dur + 0.02);
+        harm.start(t); harm.stop(t + dur + 0.02);
+        danceNodes.push(osc, harm, g, hg);
+        t += dur;
+      }
+
+      // Warm accompaniment bass on each 4-beat bar
+      var bassBars = [N.C3, N.C3, N.C3, N.C3, N.F3, N.C3, N.G3, N.G3, N.C3, N.C3, N.C3, N.C3, N.F3, N.C3, N.G3, N.C3];
+      for (var b = 0; b < bassBars.length; b++) {
+        var bt = t0 + b * 4 * beat;
+        var bOsc = ctx.createOscillator(), bG = ctx.createGain();
+        bOsc.type = "sine"; bOsc.frequency.setValueAtTime(bassBars[b], bt);
+        bG.gain.setValueAtTime(0.001, bt);
+        bG.gain.linearRampToValueAtTime(0.32, bt + 0.03);
+        bG.gain.exponentialRampToValueAtTime(0.001, bt + 3.6 * beat);
+        bOsc.connect(bG); bG.connect(master);
+        bOsc.start(bt); bOsc.stop(bt + 3.8 * beat);
+        danceNodes.push(bOsc, bG);
+      }
+
+      // Sleigh-bell shimmer on every beat
+      var totalBeats = Math.round((t - t0) / beat);
+      var noiseLen = Math.floor(ctx.sampleRate * 0.07);
+      var noiseBuf = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
+      var ch = noiseBuf.getChannelData(0);
+      for (var s = 0; s < noiseLen; s++) ch[s] = (Math.random() * 2 - 1) * Math.exp(-s / (noiseLen * 0.35));
+      for (var sb = 0; sb < totalBeats; sb++) {
+        var st = t0 + sb * beat;
+        var srcNode = ctx.createBufferSource();
+        srcNode.buffer = noiseBuf;
+        var hp = ctx.createBiquadFilter();
+        hp.type = "bandpass"; hp.frequency.setValueAtTime(6200, st); hp.Q.setValueAtTime(2.5, st);
+        var sg = ctx.createGain();
+        sg.gain.setValueAtTime(sb % 2 === 0 ? 0.22 : 0.12, st);
+        sg.gain.exponentialRampToValueAtTime(0.001, st + 0.07);
+        srcNode.connect(hp); hp.connect(sg); sg.connect(master);
+        srcNode.start(st);
+        danceNodes.push(srcNode, hp, sg);
+      }
+
+      var totalMs = Math.ceil((t - t0) * 1000) + 150;
+      window.__santaDanceAudio = { playing: true, ctxState: ctx.state, notesScheduled: melody.length };
+      danceEndTimer = setTimeout(function () {
+        stopDanceMusic();
+        if (opts.onEnded) opts.onEnded();
+      }, totalMs);
+      return true;
+    } catch (e) {
+      console.warn("Dance music error:", e);
+      stopDanceMusic();
+      return false;
+    }
+  }
+
   function unlockAudio() {
     primeSpeech();
+    ensureAudioCtx();
     if (ttsUnlocked) return;
     try {
       // Unlock the SAME <audio> element that later plays Santa's online voice, by playing a
       // silent clip inside the tap. Never touch it while Santa's voice is playing or loading.
       if (!ttsAudio) ttsAudio = new Audio();
-      if (ttsAudio.src && ttsAudio.src.indexOf("data:audio/wav") !== 0) { ttsUnlocked = true; return; }
+      if (ttsAudio.src && ttsAudio.src.indexOf("data:audio/wav") !== 0) { ttsAudio.muted = false; ttsUnlocked = true; return; }
       if (unlockPending && ttsAudio.src.indexOf("data:audio/wav") === 0) return;   // silent unlock already running
       ttsAudio.src = SILENT_WAV; ttsAudio.referrerPolicy = "no-referrer";
       ttsAudio.muted = true;
@@ -538,9 +756,10 @@
 
   // ---------- Gemini native voice (elderly Santa) ----------
   // Uses the same free Gemini key. Returns 16-bit PCM (or WAV), played as a WAV blob on ttsAudio.
-  var TTS_MODELS = ["gemini-2.5-flash-preview-tts", "gemini-3.8-flash-lite-tts"];
+  var TTS_MODELS = ["gemini-3.8-flash-lite-tts", "gemini-2.5-flash-preview-tts"];
   var TTS_VOICE = "Algenib";   // gravelly; "Charon" is a deep, warm alternative
   var geminiTtsBlockedUntil = 0;
+  var ttsModelBlockedUntil = {};
   var lastBlobUrl = null;
   function b64ToBytes(b64) {
     var bin = atob(b64), len = bin.length, out = new Uint8Array(len);
@@ -570,15 +789,18 @@
       contents: [{ parts: [{ text: "Read aloud in a warm, jolly, deep, gravelly elderly grandfatherly Santa Claus voice with gentle warmth and cheer (do not add extra words, speak only the text after the colon):\n" + text }] }],
       generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: TTS_VOICE } } } }
     };
-    var saw429 = false;
+    var saw429 = false, triedAny = false;
     function attempt(i) {
       if (i >= TTS_MODELS.length) {
-        if (saw429) geminiTtsBlockedUntil = Date.now() + 60000;   // all voice models out of quota: use fallback voices for a minute
+        if (saw429 && triedAny) geminiTtsBlockedUntil = Date.now() + 90000;
         return Promise.reject(new Error("No Gemini voice model worked"));
       }
+      var model = TTS_MODELS[i];
+      if (ttsModelBlockedUntil[model] && Date.now() < ttsModelBlockedUntil[model]) return attempt(i + 1);
+      triedAny = true;
       var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-      var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 20000) : null;
-      return fetch(API_BASE + encodeURIComponent(TTS_MODELS[i]) + ":generateContent", {
+      var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 6000) : null;
+      return fetch(API_BASE + encodeURIComponent(model) + ":generateContent", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": settings.key },
         body: JSON.stringify(body),
@@ -587,17 +809,17 @@
         clearTimeout(timer);
         return res.json().catch(function () { return {}; }).then(function (data) {
           if (!res.ok) {
-            if (res.status === 429) saw429 = true;
+            if (res.status === 429) { saw429 = true; ttsModelBlockedUntil[model] = Date.now() + 90000; }
             return attempt(i + 1);
           }
           var parts = (((data.candidates || [])[0] || {}).content || {}).parts || [];
           for (var k = 0; k < parts.length; k++) {
             var inl = parts[k].inlineData || parts[k].inline_data;
-            if (inl && inl.data) { var blob = audioBlobFromInline(inl); blob.model = TTS_MODELS[i]; return blob; }
+            if (inl && inl.data) { var blob = audioBlobFromInline(inl); blob.model = model; return blob; }
           }
           return attempt(i + 1);
         });
-      }, function (e) { clearTimeout(timer); return attempt(i + 1); });
+      }, function () { clearTimeout(timer); return attempt(i + 1); });
     }
     return attempt(0);
   }
@@ -706,8 +928,8 @@
     setState("idle");
     clearAction();
     setStatus(idleStatus());
+    stopDanceMusic();
     emit("santa:danceend");
-    santaWrap.classList.remove("show-dancer");
     // speechSynthesis.cancel() above also cancels the silent priming utterance; if we are still
     // inside the user's tap, unlock again so the later reply is allowed to speak.
     if (inGesture()) { speechPrimed = false; unlockAudio(); }
@@ -719,11 +941,83 @@
     window.addEventListener(ev, function () { lastGestureAt = Date.now(); unlockAudio(); }, { passive: true, capture: true });
   });
 
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  function idleStatus() { return SR ? "Tap the mic or Santa to talk" : "Type a message to Santa below"; }
+  var IS_IOS_CHROME = IS_IOS && /CriOS/i.test(navigator.userAgent);
+  function getSR() { return window.SpeechRecognition || window.webkitSpeechRecognition || null; }
+  function hasMediaRecorder() {
+    return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && typeof window.MediaRecorder !== "undefined");
+  }
+  function idleStatus() {
+    return (getSR() || hasMediaRecorder()) ? "Tap the mic or Santa to talk" : "Type a message to Santa below";
+  }
 
   // ---------- main turn ----------
   var busy = false;
+  var turnToken = 0;
+  var busyWatchdog = null;
+
+  function beginTurn() {
+    var myTurn = ++turnToken;
+    busy = true;
+    clearTimeout(busyWatchdog);
+    busyWatchdog = setTimeout(function () {
+      if (myTurn === turnToken && busy) {
+        console.warn("Turn watchdog: resetting busy state");
+        busy = false;
+        if (state === "thinking" || state === "talking") setState("idle");
+        setStatus(idleStatus());
+      }
+    }, 30000);
+    return myTurn;
+  }
+
+  function finishTurn(myTurn) {
+    if (myTurn !== turnToken) return;
+    clearTimeout(busyWatchdog);
+    busyWatchdog = null;
+    busy = false;
+  }
+
+  function deliverSantaReply(out, userHistText, myTurn) {
+    if (myTurn !== turnToken) return;
+    if (out.heard) showHeard(out.heard);
+    history.push({ role: "user", text: userHistText || out.heard || "(spoken message)" });
+    history.push({ role: "model", text: JSON.stringify({ reply: out.reply, lang: out.lang, action: out.action }) });
+    if (history.length > 16) history = history.slice(-16);
+    // Show Santa's reply immediately (never wait for TTS audio download)
+    showReply(out.reply, false);
+    var speakLang = out.lang || (settings.lang !== "auto" ? settings.lang : "");
+    var actionDone = false;
+    setStatus("Santa is talking...");
+    speak(out.reply, speakLang,
+      function () {
+        if (myTurn !== turnToken) return;
+        setState("talking");
+        if (!actionDone) { actionDone = true; playAction(out.action, { soft: true }); }
+      },
+      function () {
+        if (myTurn !== turnToken) return;
+        setState("idle");
+        finishTurn(myTurn);
+        if (handsFree) { setStatus("Hands-free ON. Listening..."); scheduleRestart(500); }
+        else setStatus(idleStatus());
+      });
+  }
+
+  function handleTurnError(err, myTurn) {
+    if (myTurn !== turnToken) return;
+    console.warn("Gemini error:", err && err.message);
+    setState("idle");
+    finishTurn(myTurn);
+    showReply(friendlyError(err), true);
+    if (err && err.badKey) {
+      if (handsFree) turnOffHandsFree();
+      setStatus("Gemini key not accepted. Tap the gear ⚙️ to check it.");
+      return;
+    }
+    if (handsFree) { setStatus("Hands-free ON. Listening..."); scheduleRestart(1500); }
+    else setStatus(idleStatus());
+  }
+
   // source: "typed" (user pressed send), "voice" (user tapped the mic), "handsfree" (automatic listening)
   function handleUserText(text, source) {
     text = String(text || "").trim();
@@ -731,58 +1025,53 @@
     if (!text) { setState("idle"); setStatus(idleStatus()); return; }
     if (!settings.key) {
       showHeard(text);
-      showReply("Please add your free Gemini API key first: tap the gear ⚙️ at the top right.", true);
+      showReply("Please paste your free Gemini API key in Settings (tap the gear ⚙️ at the top right) so Santa can reply.", true);
       setState("idle");
       if (handsFree) turnOffHandsFree();
-      // Open Settings only when the user deliberately tried to chat (typed, or tapped the mic).
-      // Never pop it up from automatic hands-free listening.
-      if (source !== "handsfree") openSettings();
-      else setStatus(idleStatus());
+      setStatus("Tap the gear ⚙️ at the top right to paste your Gemini key");
       return;
     }
-    busy = true;
+    var myTurn = beginTurn();
     stopRecognition();   // don't let the mic hear Santa himself
+    stopDanceMusic();
     showHeard(text);
     setState("thinking");
     setStatus("Santa is thinking...");
     callGemini(text).then(function (out) {
-      history.push({ role: "user", text: text });
-      history.push({ role: "model", text: JSON.stringify({ reply: out.reply, lang: out.lang, action: out.action }) });
-      if (history.length > 16) history = history.slice(-16);
-      showReply(out.reply, false);
-      var speakLang = out.lang || (settings.lang !== "auto" ? settings.lang : "");
-      var actionDone = false;
-      setStatus("Santa is talking...");
-      speak(out.reply, speakLang,
-        function () {
-          setState("talking");
-          if (!actionDone) { actionDone = true; playAction(out.action); }
-        },
-        function () {
-          setState("idle");
-          busy = false;
-          if (handsFree) { setStatus("Hands-free ON. Listening..."); scheduleRestart(500); }
-          else setStatus(idleStatus());
-        });
+      deliverSantaReply(out, text, myTurn);
     }).catch(function (err) {
-      console.warn("Gemini error:", err && err.message);
-      setState("idle");
-      busy = false;
-      showReply(friendlyError(err), true);
-      if (err && err.badKey) {
-        // The key was rejected. Do NOT keep re-opening Settings (that caused a popup loop
-        // when hands-free kept listening and Santa heard his own voice or background noise).
-        if (handsFree) turnOffHandsFree();
-        setStatus("Gemini key not accepted. Tap the gear ⚙️ to check it.");
-        return;
-      }
-      if (handsFree) { setStatus("Hands-free ON. Listening..."); scheduleRestart(1500); }
-      else setStatus(idleStatus());
+      handleTurnError(err, myTurn);
     });
   }
 
-  // ---------- speech recognition + hands-free ----------
+  function handleUserAudio(base64Audio, mimeType, source) {
+    source = source || "voice";
+    if (!base64Audio) { setState("idle"); setStatus(idleStatus()); return; }
+    if (!settings.key) {
+      showReply("Please paste your free Gemini API key in Settings (tap the gear ⚙️ at the top right) so Santa can hear and reply.", true);
+      setState("idle");
+      if (handsFree) turnOffHandsFree();
+      setStatus("Tap the gear ⚙️ at the top right to paste your Gemini key");
+      return;
+    }
+    var myTurn = beginTurn();
+    stopRecognition();
+    stopDanceMusic();
+    showHeard("🎤 (listening to your voice...)");
+    setState("thinking");
+    setStatus("Santa is thinking...");
+    callGeminiAudio(base64Audio, mimeType).then(function (out) {
+      deliverSantaReply(out, out.heard || "(spoken message)", myTurn);
+    }).catch(function (err) {
+      handleTurnError(err, myTurn);
+    });
+  }
+
+  // ---------- speech recognition + MediaRecorder fallback + hands-free ----------
   var recog = null, listening = false;
+  var preferMediaRecorder = IS_IOS_CHROME;
+  var mediaRecorder = null, mediaStream = null, mediaChunks = [], mediaSilenceTimer = null, mediaMaxTimer = null, mediaSourceNode = null;
+  var mediaSendOnStop = true, mediaCaptureHandsFree = false;
   var handsFree = false;
   var hfBtn = $("handsFreeBtn"), hfState = $("hfState");
   var restartTimer = null;
@@ -799,8 +1088,15 @@
   }
 
   function canListen() {
-    if (!SR) { showReply("Sorry, this browser can't listen to the microphone. Please use Google Chrome, Microsoft Edge or Safari, or type your message below.", true); typeInput.focus(); return false; }
-    if (location.protocol === "file:") { showReply("The microphone only works when the page is opened as http://localhost. Please start Santa with Start-Santa.bat.", true); return false; }
+    if (!getSR() && !hasMediaRecorder()) {
+      showReply("Sorry, this browser can't listen to the microphone. You can still type your message to Santa below!", true);
+      typeInput.focus();
+      return false;
+    }
+    if (location.protocol === "file:") {
+      showReply("The microphone only works when the page is opened over https:// or http://localhost.", true);
+      return false;
+    }
     return true;
   }
 
@@ -808,19 +1104,176 @@
     if (!handsFree) return;
     clearTimeout(restartTimer);
     restartTimer = setTimeout(function () {
-      if (handsFree && !busy && !listening) startRecognition();
+      if (handsFree && !busy && !listening) beginVoiceCapture();
     }, delay || 350);
   }
 
+  function releaseMediaStream() {
+    clearInterval(mediaSilenceTimer); mediaSilenceTimer = null;
+    clearTimeout(mediaMaxTimer); mediaMaxTimer = null;
+    if (mediaSourceNode) { try { mediaSourceNode.disconnect(); } catch (e) {} mediaSourceNode = null; }
+    if (mediaStream) {
+      try {
+        var tracks = mediaStream.getTracks();
+        for (var i = 0; i < tracks.length; i++) { try { tracks[i].stop(); } catch (e) {} }
+      } catch (e) {}
+      mediaStream = null;
+    }
+  }
+
+  function stopAudioCapture(sendAudio) {
+    mediaSendOnStop = !!sendAudio;
+    clearInterval(mediaSilenceTimer); mediaSilenceTimer = null;
+    clearTimeout(mediaMaxTimer); mediaMaxTimer = null;
+    if (mediaRecorder && mediaRecorder.state && mediaRecorder.state !== "inactive") {
+      try { mediaRecorder.stop(); } catch (e) { releaseMediaStream(); }
+    } else {
+      releaseMediaStream();
+      listening = false;
+      micBtn.classList.remove("listening");
+    }
+  }
+
+  function pickRecorderMime() {
+    if (typeof window.MediaRecorder === "undefined" || !MediaRecorder.isTypeSupported) return "";
+    var list = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus", "audio/ogg"];
+    for (var i = 0; i < list.length; i++) {
+      try { if (MediaRecorder.isTypeSupported(list[i])) return list[i]; } catch (e) {}
+    }
+    return "";
+  }
+
+  function startAudioCapture(wasHandsFree) {
+    if (busy || listening) return;
+    if (!hasMediaRecorder()) {
+      showReply("Couldn't start voice capture in this browser. Please type your message to Santa below!", true);
+      setState("idle");
+      setStatus(idleStatus());
+      return;
+    }
+    mediaCaptureHandsFree = !!wasHandsFree;
+    mediaSendOnStop = true;
+    mediaChunks = [];
+    setState("listening");
+    setStatus("Starting microphone...");
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      if (busy) {
+        stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+        return;
+      }
+      mediaStream = stream;
+      var mime = pickRecorderMime();
+      try {
+        mediaRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      } catch (e) {
+        mediaRecorder = new MediaRecorder(stream);
+        mime = mediaRecorder.mimeType || "";
+      }
+      mediaChunks = [];
+      mediaRecorder.ondataavailable = function (ev) {
+        if (ev.data && ev.data.size > 0) mediaChunks.push(ev.data);
+      };
+      mediaRecorder.onstop = function () {
+        var chunks = mediaChunks.slice();
+        var shouldSend = mediaSendOnStop;
+        var recMime = (mediaRecorder && mediaRecorder.mimeType) || mime || "audio/webm";
+        mediaChunks = [];
+        mediaRecorder = null;
+        // CRITICAL: release all mic tracks BEFORE playing Santa's audio (exits iOS/Android call audio mode)
+        releaseMediaStream();
+        listening = false;
+        micBtn.classList.remove("listening");
+        if (!shouldSend || !chunks.length) {
+          if (state === "listening") setState("idle");
+          setStatus(idleStatus());
+          return;
+        }
+        var blob = new Blob(chunks, { type: recMime });
+        if (blob.size < 400) {
+          if (state === "listening") setState("idle");
+          setStatus("Santa didn't hear anything. Tap the mic and try again.");
+          if (handsFree) scheduleRestart(600);
+          return;
+        }
+        var reader = new FileReader();
+        reader.onloadend = function () {
+          var res = String(reader.result || "");
+          var comma = res.indexOf(",");
+          var b64 = comma >= 0 ? res.slice(comma + 1) : "";
+          var cleanMime = (blob.type || recMime || "audio/webm").split(";")[0];
+          if (b64) handleUserAudio(b64, cleanMime, mediaCaptureHandsFree ? "handsfree" : "voice");
+          else { setState("idle"); setStatus(idleStatus()); }
+        };
+        reader.readAsDataURL(blob);
+      };
+
+      listening = true;
+      micBtn.classList.add("listening");
+      setState("listening");
+      setStatus("Listening... tap mic to send");
+      if (!handsFree) showHeard("");
+
+      // Silence detection via Web Audio AnalyserNode (auto-stop ~1.6s after speech ends)
+      try {
+        var ctx = ensureAudioCtx();
+        if (ctx) {
+          var srcNode = ctx.createMediaStreamSource(stream);
+          var analyser = ctx.createAnalyser();
+          analyser.fftSize = 1024;
+          srcNode.connect(analyser);
+          mediaSourceNode = srcNode;
+          var buf = new Uint8Array(analyser.fftSize);
+          var startedAt = Date.now(), heardSpeech = false, lastSpeechAt = startedAt;
+          mediaSilenceTimer = setInterval(function () {
+            if (!listening || !mediaRecorder || mediaRecorder.state !== "recording") return;
+            analyser.getByteTimeDomainData(buf);
+            var sum = 0;
+            for (var i = 0; i < buf.length; i++) { var d = (buf[i] - 128) / 128; sum += d * d; }
+            var rms = Math.sqrt(sum / buf.length);
+            var now = Date.now();
+            if (rms > 0.025) { heardSpeech = true; lastSpeechAt = now; }
+            if (heardSpeech && (now - startedAt > 1200) && (now - lastSpeechAt > 1600)) {
+              stopAudioCapture(true);
+            }
+          }, 80);
+        }
+      } catch (e) {}
+
+      mediaMaxTimer = setTimeout(function () {
+        if (listening && mediaRecorder && mediaRecorder.state === "recording") stopAudioCapture(true);
+      }, 10000);
+
+      mediaRecorder.start(250);
+    }).catch(function (err) {
+      releaseMediaStream();
+      listening = false;
+      micBtn.classList.remove("listening");
+      setState("idle");
+      var name = err && err.name || "";
+      if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+        showReply("Microphone permission wasn't allowed. Please tap Allow when prompted, or enable the microphone in your browser's site settings.", true);
+        if (handsFree) { handsFree = false; updateHandsFreeUI(); }
+      } else {
+        showReply("Couldn't open the microphone (" + (name || "unavailable") + "). You can still type your message to Santa below!", true);
+      }
+      setStatus(idleStatus());
+    });
+  }
+
   function startRecognition() {
+    var SRClass = getSR();
+    if (!SRClass) { startAudioCapture(handsFree); return; }
     if (busy || listening) return;
     var finalText = "";
+    var lastTranscript = "";
     var fatal = false;
-    recog = new SR();
+    var fallingBack = false;
+    recog = new SRClass();
     recog.lang = recognitionLang();
     recog.interimResults = true;
     recog.continuous = false;
     recog.maxAlternatives = 1;
+    var wasHandsFree = handsFree;
     recog.onstart = function () {
       listening = true;
       micBtn.classList.add("listening");
@@ -834,35 +1287,57 @@
         var r = ev.results[i];
         if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
       }
-      showHeard(finalText || interim);
+      var combined = (finalText + (finalText && interim ? " " : "") + interim).trim();
+      if (combined) lastTranscript = combined;
+      showHeard(combined);
     };
     recog.onerror = function (ev) {
-      var e = ev.error;
-      if (e === "not-allowed" || e === "service-not-allowed") {
+      var e = ev && ev.error;
+      if (e === "not-allowed" || e === "service-not-allowed" || e === "audio-capture" || e === "network") {
+        // NEVER show a false "microphone muted/blocked in Chrome" message: fall back to MediaRecorder + Gemini audio!
+        if (hasMediaRecorder()) {
+          fallingBack = true;
+          preferMediaRecorder = true;
+          try { recog.onend = null; recog.abort(); } catch (ex) {}
+          listening = false;
+          micBtn.classList.remove("listening");
+          startAudioCapture(wasHandsFree);
+          return;
+        }
         fatal = true;
-        showReply("Microphone permission was blocked. Click the lock or mic icon in Chrome's address bar and allow the microphone.", true);
         if (handsFree) { handsFree = false; updateHandsFreeUI(); }
+        showReply("Speech recognition isn't available right now. You can type your message to Santa below!", true);
+        setStatus(idleStatus());
       }
       else if (e === "no-speech") { if (!handsFree) setStatus("Santa didn't hear anything. Tap the mic and try again."); }
-      else if (e === "network") { if (!handsFree) showReply("Speech recognition needs an internet connection in Chrome.", true); }
-      else if (e === "audio-capture") { fatal = true; showReply("No microphone was found or it is being used by another app.", true); if (handsFree) turnOffHandsFree(); }
       else if (e !== "aborted") { if (!handsFree) setStatus("Sorry, Santa couldn't hear that (" + e + "). Try again."); }
     };
-    var wasHandsFree = handsFree;
     recog.onend = function () {
+      if (fallingBack) return;
       listening = false;
       micBtn.classList.remove("listening");
-      if (finalText.trim()) { handleUserText(finalText, wasHandsFree ? "handsfree" : "voice"); return; }
+      var spoken = (finalText.trim() || lastTranscript.trim());
+      if (spoken) { handleUserText(spoken, wasHandsFree ? "handsfree" : "voice"); return; }
       if (state === "listening") setState("idle");
       if (handsFree && !fatal) { setStatus("Hands-free ON. Listening..."); scheduleRestart(400); }
       else if (/Listening/.test(statusEl.textContent)) setStatus(idleStatus());
     };
-    try { recog.start(); } catch (e) { listening = false; scheduleRestart(800); }
+    try { recog.start(); } catch (e) {
+      listening = false;
+      if (hasMediaRecorder()) { preferMediaRecorder = true; startAudioCapture(wasHandsFree); }
+      else scheduleRestart(800);
+    }
+  }
+
+  function beginVoiceCapture() {
+    if (preferMediaRecorder || IS_IOS_CHROME || !getSR()) startAudioCapture(handsFree);
+    else startRecognition();
   }
 
   function stopRecognition() {
     clearTimeout(restartTimer);
     if (recog) { try { recog.onend = null; recog.abort(); } catch (e) {} }
+    stopAudioCapture(false);
     listening = false;
     micBtn.classList.remove("listening");
   }
@@ -871,9 +1346,14 @@
     unlockAudio();
     if (busy) return;
     if (!canListen()) return;
-    if (listening) { try { recog && recog.stop(); } catch (e) {} return; }
+    if (listening) {
+      if (mediaRecorder && mediaRecorder.state === "recording") { stopAudioCapture(true); return; }
+      try { recog && recog.stop(); } catch (e) {}
+      return;
+    }
+    stopDance();
     stopSpeaking();
-    startRecognition();
+    beginVoiceCapture();
   }
 
   function turnOffHandsFree() {
@@ -887,14 +1367,14 @@
     if (!handsFree) {
       if (!canListen()) return;
       if (!settings.key) {
-        showReply("Please add your free Gemini API key first: tap the gear ⚙️ at the top right. Hands-free needs it to reply.", true);
-        openSettings();
+        showReply("Please paste your free Gemini API key in Settings (tap the gear ⚙️ at the top right) so Santa can reply.", true);
+        setStatus("Tap the gear ⚙️ at the top right to paste your Gemini key");
         return;
       }
       handsFree = true;
       updateHandsFreeUI();
       setStatus("Hands-free ON. Listening...");
-      if (!busy && !listening) { stopSpeaking(); startRecognition(); }
+      if (!busy && !listening) { stopDance(); stopSpeaking(); beginVoiceCapture(); }
     } else {
       handsFree = false;
       updateHandsFreeUI();
@@ -908,8 +1388,11 @@
   santaWrap.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); startListening(); } });
   hfBtn.addEventListener("click", toggleHandsFree);
   stopBtn.addEventListener("click", function () {
+    turnToken++;
+    clearTimeout(busyWatchdog); busyWatchdog = null;
     if (handsFree) { handsFree = false; updateHandsFreeUI(); }
     stopRecognition();
+    stopDance();
     stopSpeaking();
     busy = false;
   });
@@ -922,6 +1405,7 @@
     // A newly typed question always gets an answer, even if Santa is still busy with the last one.
     busy = false;
     stopRecognition();
+    stopDance();
     stopSpeaking();
     unlockAudio();
     handleUserText(t, "typed");
@@ -1052,7 +1536,7 @@
     setTimeout(function () { if (!settings.key) openSettings(); }, 800);
   }
 
-  // ================= v3.3: Dance button =================
+  // ================= v3.4: Dance button (real Santa + Jingle Bells music) =================
   var danceBtn = $("danceBtn"), danceBtnTimer = null;
   function setDanceBtn(on) {
     if (!danceBtn) return;
@@ -1061,23 +1545,24 @@
   }
   function stopDance() {
     clearTimeout(danceBtnTimer); danceBtnTimer = null;
-    clearAction();
-    santaWrap.classList.remove("show-dancer");
+    stopDanceMusic();
+    if (santaWrap.classList.contains("act-dance")) clearAction();
     setDanceBtn(false);
   }
   function startDance() {
+    stopRecognition();
+    stopSpeaking();
     stopDance();
-    playAction("dance");                 // adds show-dancer; cleared automatically after the dance
-    santaWrap.classList.add("show-dancer");
+    playAction("dance", { soft: false });
     setDanceBtn(true);
-    danceBtnTimer = setTimeout(function () { danceBtnTimer = null; setDanceBtn(false); }, 6600);
+    danceBtnTimer = setTimeout(function () { danceBtnTimer = null; setDanceBtn(false); }, ACTION_MS.dance + 200);
   }
   if (danceBtn) danceBtn.addEventListener("click", function () {
     unlockAudio();
-    if (santaWrap.classList.contains("show-dancer") && danceBtnTimer) stopDance();
+    if (santaWrap.classList.contains("act-dance")) stopDance();
     else startDance();
   });
-  document.addEventListener("santa:danceend", function () { if (!santaWrap.classList.contains("show-dancer")) { clearTimeout(danceBtnTimer); danceBtnTimer = null; setDanceBtn(false); } });
+  document.addEventListener("santa:danceend", function () { clearTimeout(danceBtnTimer); danceBtnTimer = null; setDanceBtn(false); });
   document.addEventListener("santa:stop", function () { clearTimeout(danceBtnTimer); danceBtnTimer = null; setDanceBtn(false); });
 
   // ================= v3.3: Game button - Catch the Falling Gifts =================
@@ -1220,5 +1705,5 @@
     scheduleRestart: scheduleRestart, isHandsFree: function () { return handsFree; }, showReply: showReply, showHeard: showHeard,
     setStatus: setStatus, idleStatus: idleStatus, openSettings: openSettings, setKidInfo: function (fn) { kidInfo = fn; },
     scoreVoice: scoreVoice, setVoices: function (list) { voices = list || []; }, getVoices: function () { return voices; },
-    langName: langName, emit: emit, pickMaleVoice: pickMaleVoice, onlineRate: onlineRate, getAudio: function () { return ttsAudio; }, toggleHandsFree: toggleHandsFree, isHandsFree: function () { return handsFree; }, ttsUrl: ttsUrl, splitChunks: splitChunks, parseSantaJson: parseSantaJson, playAction: playAction, setState: setState, pickVoice: pickVoice, handleUserText: handleUserText };
+    langName: langName, emit: emit, pickMaleVoice: pickMaleVoice, onlineRate: onlineRate, getAudio: function () { return ttsAudio; }, toggleHandsFree: toggleHandsFree, isHandsFree: function () { return handsFree; }, ttsUrl: ttsUrl, splitChunks: splitChunks, parseSantaJson: parseSantaJson, playAction: playAction, setState: setState, pickVoice: pickVoice, handleUserText: handleUserText, handleUserAudio: handleUserAudio, callGeminiAudio: callGeminiAudio, startDance: startDance, stopDance: stopDance, startListening: startListening, resetMicMode: function () { preferMediaRecorder = IS_IOS_CHROME; } };
 })();
