@@ -1,4 +1,4 @@
-/* Talking Bluey v4.1 — full-window animated Talking-Tom-style Bluey */
+/* Talking Bluey v4.2 — full-window animated Talking-Tom-style Bluey */
 :root{
   --navy:#16325C;
   --navy-soft:#355687;
@@ -391,4 +391,207 @@ select option, select optgroup{background:#fff; color:var(--navy)}
   .reply{font-size:.95rem}
   .mic-btn{width:56px; height:56px}
   .hf-text{display:none}
+}
+
+/* ===== v4.2: full-window backyard + articulated SVG Bluey ===== */
+.yard-bg{position:absolute; inset:0; z-index:0; pointer-events:none}
+.yard-bg img{width:100%; height:100%; object-fit:cover; object-position:center 42%; display:block; user-select:none; -webkit-user-drag:none}
+
+.keepy-balloon{
+  position:absolute; z-index:1; pointer-events:none;
+  right:9%; top:11%; width:clamp(54px, 9vw, 92px); height:auto;
+  overflow:visible;
+  animation:balloonBob 3.6s ease-in-out infinite;
+  transform-origin:50% 100%;
+}
+@keyframes balloonBob{
+  0%,100%{transform:translateY(0) rotate(-3deg)}
+  50%{transform:translateY(-16px) rotate(3deg)}
+}
+.act-dance .keepy-balloon{animation-duration:1.4s}
+
+.bluey-figure{
+  position:absolute; z-index:2; pointer-events:none;
+  left:50%; bottom:15.5%;
+  height:min(66dvh, 92vw);
+  aspect-ratio:640 / 900;
+  transform:translateX(-50%);
+}
+#blueySvg{width:100%; height:100%; overflow:visible; display:block; filter:drop-shadow(0 10px 10px rgba(22,50,92,.18))}
+#blueySvg g{transform-box:view-box}
+
+/* pivots */
+#bTail{transform-origin:236px 650px}
+#bLegL{transform-origin:298px 650px}
+#bLegR{transform-origin:402px 650px}
+#bBody{transform-origin:350px 700px}
+#bArmL{transform-origin:232px 492px}
+#bArmR{transform-origin:470px 486px}
+#bHead{transform-origin:350px 455px}
+#bEarL{transform-origin:266px 160px}
+#bEarR{transform-origin:434px 160px}
+#bFigure{transform-origin:350px 826px}
+#bBrowL, #bBrowR{transform-origin:center}
+
+/* idle: tail wag, breathing, wave */
+#bTail{animation:tailWag 1.5s ease-in-out infinite}
+@keyframes tailWag{0%,100%{transform:rotate(-9deg)}50%{transform:rotate(11deg)}}
+#bBody{animation:breathe 3.2s ease-in-out infinite}
+@keyframes breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.012,1.022)}}
+#bArmL{animation:idleWave 2.4s ease-in-out infinite}
+@keyframes idleWave{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(16deg)}}
+#bArmR{animation:idleSway 3.2s ease-in-out infinite}
+@keyframes idleSway{0%,100%{transform:rotate(2deg)}50%{transform:rotate(-4deg)}}
+#bHead{animation:idleBob 3.2s ease-in-out infinite}
+@keyframes idleBob{0%,100%{transform:rotate(-1deg) translateY(0)}50%{transform:rotate(1.2deg) translateY(-3px)}}
+
+/* blink every ~3.5s */
+.lidmove{transform:translateY(-150px); animation:blink 3.6s linear infinite}
+@keyframes blink{
+  0%, 92%, 100%{transform:translateY(-150px)}
+  94%, 96.5%{transform:translateY(0)}
+  98%{transform:translateY(-150px)}
+}
+.happy-eyes{display:none}
+.mouth-open, .mouth-o{display:none}
+
+/* listening / thinking: head tilt + ears perk */
+.state-listening #bHead{animation:listenTilt 1.8s ease-in-out infinite}
+@keyframes listenTilt{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(-4deg) translateY(-2px)}}
+.state-listening #bEarL{animation:earPerk .9s ease-in-out infinite}
+.state-listening #bEarR{animation:earPerk .9s ease-in-out infinite reverse}
+@keyframes earPerk{0%,100%{transform:rotate(0)}50%{transform:rotate(-4deg)}}
+.state-thinking #bHead{animation:thinkTilt 2.2s ease-in-out infinite}
+@keyframes thinkTilt{0%,100%{transform:rotate(6deg)}50%{transform:rotate(9deg)}}
+.state-thinking #bArmR{animation:thinkChin 2.2s ease-in-out infinite}
+@keyframes thinkChin{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(-14deg)}}
+
+/* talking: mouth opens/closes, gestures, faster tail */
+.state-talking #bMouth .mouth-smile{animation:hideSmile .56s steps(1,end) infinite}
+@keyframes hideSmile{0%,100%{opacity:0}50%{opacity:0}}
+.state-talking .mouth-open{display:block; animation:talkOpen .56s ease-in-out infinite; transform-box:fill-box; transform-origin:50% 10%}
+.state-talking .mouth-o{display:block; animation:talkO .56s ease-in-out infinite; transform-box:fill-box; transform-origin:50% 50%}
+@keyframes talkOpen{
+  0%{opacity:1; transform:scaleY(.35)}
+  25%{opacity:1; transform:scaleY(1)}
+  45%{opacity:0; transform:scaleY(.8)}
+  70%{opacity:0}
+  100%{opacity:1; transform:scaleY(.35)}
+}
+@keyframes talkO{
+  0%, 40%{opacity:0; transform:scale(.6)}
+  55%{opacity:1; transform:scale(1)}
+  80%{opacity:1; transform:scale(.85)}
+  92%,100%{opacity:0; transform:scale(.6)}
+}
+.state-talking #bMouth .mouth-smile{opacity:1}
+.state-talking #bArmL{animation:talkGestureL .9s ease-in-out infinite}
+.state-talking #bArmR{animation:talkGestureR .9s ease-in-out infinite}
+@keyframes talkGestureL{0%,100%{transform:rotate(4deg)}50%{transform:rotate(-14deg)}}
+@keyframes talkGestureR{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(-26deg)}}
+.state-talking #bTail{animation-duration:.7s}
+.state-talking #bHead{animation:talkBob .7s ease-in-out infinite}
+@keyframes talkBob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-5px) rotate(1.5deg)}}
+.state-talking #bEarL, .state-talking #bEarR{animation:earWiggle .7s ease-in-out infinite}
+
+/* actions */
+.act-wave #bArmL{animation:bigWave .5s ease-in-out infinite}
+@keyframes bigWave{0%,100%{transform:rotate(-10deg)}50%{transform:rotate(24deg)}}
+.act-nod #bHead{animation:nodHead .46s ease-in-out infinite}
+@keyframes nodHead{0%,100%{transform:rotate(0) translateY(0)}50%{transform:rotate(2deg) translateY(12px)}}
+.act-laugh #bFigure{animation:laughBounce .42s ease-in-out infinite}
+@keyframes laughBounce{0%,100%{transform:translateY(0) scale(1,1)}50%{transform:translateY(-10px) scale(1.02,.98)}}
+.act-laugh .happy-eyes{display:block}
+.act-laugh .eye .pupil, .act-laugh .eye circle{opacity:0}
+.act-laugh .lidmove{animation:none; transform:translateY(-150px)}
+.act-laugh #bMouth .mouth-smile{display:none}
+.act-laugh .mouth-open{display:block}
+.act-laugh #bTail{animation-duration:.5s}
+.act-laugh #bArmL{animation:bigWave .42s ease-in-out infinite}
+
+/* dance base */
+.act-dance #bFigure{animation:danceHop .6s ease-in-out infinite}
+@keyframes danceHop{
+  0%,100%{transform:translateY(0) rotate(-3deg)}
+  50%{transform:translateY(-26px) rotate(3deg)}
+}
+.act-dance #bArmL{animation:danceArmL .6s ease-in-out infinite}
+.act-dance #bArmR{animation:danceArmR .6s ease-in-out infinite}
+@keyframes danceArmL{0%,100%{transform:rotate(6deg)}50%{transform:rotate(-34deg)}}
+@keyframes danceArmR{0%,100%{transform:rotate(-125deg)}50%{transform:rotate(-70deg)}}
+.act-dance #bLegL{animation:stepL .6s ease-in-out infinite}
+.act-dance #bLegR{animation:stepR .6s ease-in-out infinite}
+@keyframes stepL{0%,100%{transform:rotate(0)}50%{transform:rotate(-12deg)}}
+@keyframes stepR{0%,100%{transform:rotate(12deg)}50%{transform:rotate(0)}}
+.act-dance #bTail{animation-duration:.45s}
+.act-dance #bHead{animation:danceHead .6s ease-in-out infinite}
+@keyframes danceHead{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
+.act-dance #bEarL, .act-dance #bEarR{animation:earWiggle .6s ease-in-out infinite}
+@keyframes earWiggle{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
+.act-dance #bMouth .mouth-smile{display:none}
+.act-dance .mouth-open{display:block}
+
+/* Dance Mode: bouncy side-to-side */
+.dance-dancemode #bFigure{animation:danceModeHop .5s ease-in-out infinite}
+@keyframes danceModeHop{0%,100%{transform:translate(-14px,0) rotate(-5deg)}50%{transform:translate(14px,-30px) rotate(5deg)}}
+
+/* Keepy Uppy Beat: quick hops, arms up reaching */
+.dance-keepyuppy #bFigure{animation:keepyHop .38s cubic-bezier(.3,.7,.4,1) infinite}
+@keyframes keepyHop{0%,100%{transform:translateY(0) scale(1.03,.96)}40%{transform:translateY(-40px) scale(.98,1.03)}}
+.dance-keepyuppy #bArmL{animation:reachUp .76s ease-in-out infinite}
+.dance-keepyuppy #bArmR{animation:reachUp .76s ease-in-out infinite}
+/* left arm stays raised, right arm swings up */
+.dance-keepyuppy #bArmL{animation-name:keepyArmL}
+.dance-keepyuppy #bArmR{animation-name:keepyArmR}
+@keyframes keepyArmL{0%,100%{transform:rotate(-10deg)}50%{transform:rotate(-30deg)}}
+@keyframes keepyArmR{0%,100%{transform:rotate(-150deg)}50%{transform:rotate(-115deg)}}
+
+/* Grannies Groove: slow hip sway */
+.dance-grannies #bFigure{animation:grannySway 1.2s ease-in-out infinite}
+@keyframes grannySway{0%,100%{transform:translateX(-22px) rotate(-7deg)}50%{transform:translateX(22px) rotate(7deg)}}
+.dance-grannies #bArmL{animation:grannyArm 1.2s ease-in-out infinite}
+.dance-grannies #bArmR{animation:grannyArm 1.2s ease-in-out infinite reverse}
+@keyframes grannyArm{0%,100%{transform:rotate(-40deg)}50%{transform:rotate(-80deg)}}
+.dance-grannies #bLegL, .dance-grannies #bLegR{animation-duration:1.2s}
+
+/* Freeze Dance: fast moves then freeze */
+.dance-freeze #bFigure{animation:freezeMove 3s linear infinite}
+@keyframes freezeMove{
+  0%{transform:translateY(0) rotate(-8deg)}
+  8%{transform:translateY(-30px) rotate(8deg)}
+  16%{transform:translateY(0) rotate(-8deg)}
+  24%{transform:translateY(-30px) rotate(8deg)}
+  32%{transform:translateY(0) rotate(-8deg)}
+  40%{transform:translateY(-30px) rotate(8deg)}
+  48%, 96%{transform:translateY(0) rotate(0)}
+  100%{transform:translateY(0) rotate(-8deg)}
+}
+.dance-freeze #bArmL{animation:freezeArmL 3s linear infinite}
+.dance-freeze #bArmR{animation:freezeArmR 3s linear infinite}
+@keyframes freezeArmL{0%{transform:rotate(-20deg)}8%{transform:rotate(-130deg)}16%{transform:rotate(-20deg)}24%{transform:rotate(-130deg)}32%{transform:rotate(-20deg)}40%{transform:rotate(-130deg)}48%,96%{transform:rotate(-150deg)}100%{transform:rotate(-20deg)}}
+@keyframes freezeArmR{0%{transform:rotate(-130deg)}8%{transform:rotate(-10deg)}16%{transform:rotate(-130deg)}24%{transform:rotate(-10deg)}32%{transform:rotate(-130deg)}40%{transform:rotate(-10deg)}48%,96%{transform:rotate(-150deg)}100%{transform:rotate(-130deg)}}
+
+/* Sleepytime: slow dreamy sway, eyes closed */
+.dance-sleepytime #bFigure{animation:sleepySway 3.4s ease-in-out infinite}
+@keyframes sleepySway{0%,100%{transform:rotate(-4deg) translateY(0)}50%{transform:rotate(4deg) translateY(-8px)}}
+.dance-sleepytime #bArmL{animation:sleepyArm 3.4s ease-in-out infinite}
+.dance-sleepytime #bArmR{animation:sleepyArm 3.4s ease-in-out infinite reverse}
+@keyframes sleepyArm{0%,100%{transform:rotate(-10deg)}50%{transform:rotate(8deg)}}
+.dance-sleepytime #bHead{animation:sleepyHead 3.4s ease-in-out infinite}
+@keyframes sleepyHead{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}
+.dance-sleepytime .lidmove{animation:none; transform:translateY(0)}
+.dance-sleepytime #bTail{animation-duration:2.6s}
+.dance-sleepytime #bMouth .mouth-smile{display:block}
+.dance-sleepytime .mouth-open{display:none}
+
+@media (prefers-reduced-motion: reduce){
+  #blueySvg g, .keepy-balloon{animation-duration:6s !important}
+}
+
+@media (max-width:520px){
+  .bluey-figure{height:min(58dvh, 118vw); bottom:20%}
+  .keepy-balloon{right:6%; top:12%; width:58px}
+}
+@media (min-width:900px) and (min-aspect-ratio: 1/1){
+  .bluey-figure{height:min(70dvh, 60vw)}
 }
