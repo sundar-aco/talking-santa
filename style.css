@@ -1,10 +1,5 @@
-/* Talking Bluey v4.0 — sunny Brisbane backyard theme */
+/* Talking Bluey v4.1 — full-window animated Talking-Tom-style Bluey */
 :root{
-  --sky-top:#38B6FF;
-  --sky-mid:#82D4FF;
-  --sky-soft:#D9F4FF;
-  --meadow:#9EE061;
-  --meadow-deep:#6CC24A;
   --navy:#16325C;
   --navy-soft:#355687;
   --bluey:#2D8CFF;
@@ -12,173 +7,103 @@
   --sunny:#FFD166;
   --coral:#FF5E5B;
   --coral-dark:#D93B38;
-  --card:rgba(255,255,255,.86);
-  --card-border:rgba(255,255,255,.92);
-  --shadow:0 10px 28px rgba(22,50,92,.16);
+  --card:rgba(255,255,255,.84);
+  --card-border:rgba(255,255,255,.94);
+  --shadow:0 8px 24px rgba(22,50,92,.22);
 }
 *{box-sizing:border-box}
 html,body{
   margin:0;
-  min-height:100dvh;
-  background:linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 46%, var(--sky-soft) 78%, var(--meadow) 92%, var(--meadow-deep) 100%);
+  width:100%;
+  height:100dvh;
+  background:#56CCF2;
   color:var(--navy);
   font-family:"Nunito","Fredoka","Segoe UI",system-ui,-apple-system,sans-serif;
-  overflow-x:hidden;
+  overflow:hidden;
   -webkit-tap-highlight-color:transparent;
 }
 body{display:flex; flex-direction:column; position:relative}
-#skyFx{position:fixed; inset:0; pointer-events:none; z-index:0}
 
 .sr-only{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0)}
 
-/* Top bar */
-.topbar{
-  position:relative; z-index:2;
-  display:flex; align-items:center; justify-content:space-between; gap:10px;
-  padding:max(10px, env(safe-area-inset-top)) 16px 8px;
+/* Full-window edge-to-edge animated Bluey stage (NO card border) */
+.bluey-stage{
+  position:fixed; inset:0; width:100vw; height:100dvh;
+  z-index:0; overflow:hidden; cursor:pointer; user-select:none; outline:none;
+  background:#56CCF2;
 }
-.brand{
-  font-weight:800; font-size:1.28rem; letter-spacing:.2px;
-  display:flex; align-items:center; gap:8px;
-  color:#fff; text-shadow:0 2px 8px rgba(22,50,92,.28);
+.stage-vid{
+  position:absolute; inset:0; width:100%; height:100%;
+  object-fit:cover;
+  object-position:center 38%;
+  pointer-events:none;
+  transition:opacity .28s ease;
 }
-.brand-badge{
-  display:inline-flex; align-items:center; justify-content:center;
-  width:34px; height:34px; border-radius:50%;
-  background:linear-gradient(145deg,#FFF4CC,#FFD166);
-  box-shadow:0 3px 10px rgba(22,50,92,.2);
-  font-size:1.15rem;
-}
-.top-controls{display:flex; align-items:center; gap:8px}
-select, input[type=text], input[type=password]{
-  background:rgba(255,255,255,.92); color:var(--navy);
-  border:2px solid rgba(45,140,255,.28); border-radius:14px;
-  padding:8px 12px; font:inherit; font-size:.95rem; outline:none;
-  box-shadow:0 3px 10px rgba(22,50,92,.08);
-}
-select:focus, input[type=text]:focus, input[type=password]:focus{
-  border-color:var(--bluey); box-shadow:0 0 0 3px rgba(45,140,255,.22);
-}
-select option, select optgroup{background:#fff; color:var(--navy)}
-.icon-btn{
-  background:rgba(255,255,255,.9); border:2px solid rgba(255,255,255,.95);
-  color:var(--navy); border-radius:14px; width:42px; height:42px;
-  display:grid; place-items:center; cursor:pointer;
-  box-shadow:0 4px 12px rgba(22,50,92,.14);
-  transition:transform .12s;
-}
-.icon-btn:hover{transform:scale(1.05)}
-.icon-btn:active{transform:scale(.95)}
+.vid-idle{opacity:1; z-index:1}
+.vid-talk{opacity:0; z-index:2}
+.vid-dance{opacity:0; z-index:3}
 
-/* Stage */
-.stage{
-  position:relative; z-index:2; flex:1;
-  display:flex; flex-direction:column; align-items:center; justify-content:center;
-  padding:4px 16px 8px; gap:10px;
+/* State-driven video crossfade */
+.state-talking:not(.act-dance) .vid-talk{opacity:1}
+.act-dance .vid-dance{opacity:1}
+
+/* Subtle bottom gradient so floating HUD is effortlessly readable without hiding Bluey */
+.stage-vignette{
+  position:absolute; inset:0; z-index:4; pointer-events:none;
+  background:
+    linear-gradient(180deg, rgba(22,50,92,.22) 0%, rgba(22,50,92,0) 16%, rgba(22,50,92,0) 64%, rgba(22,50,92,.28) 100%);
 }
 
-/* Bluey 3:4 Portrait Card */
-.bluey-wrap{
-  width:min(360px, 76vw, 43dvh);
-  aspect-ratio:3 / 4;
-  cursor:pointer; user-select:none;
-  display:flex; align-items:center; justify-content:center;
-  outline:none; position:relative;
+/* Starry night overlay for Sleepytime dance */
+.sleepy-stars{
+  position:absolute; inset:0; z-index:5; pointer-events:none; opacity:0;
+  background:
+    radial-gradient(circle, rgba(255,244,180,.95) 0 2.5px, transparent 4px),
+    radial-gradient(circle, rgba(255,255,255,.85) 0 1.8px, transparent 3px),
+    linear-gradient(180deg, rgba(18,32,84,.42) 0%, rgba(18,32,84,.18) 60%, rgba(18,32,84,.36) 100%);
+  background-size:78px 78px, 52px 52px, 100% 100%;
+  transition:opacity .45s ease;
 }
-.bluey-media{
-  position:relative; width:100%; height:100%;
-  border-radius:26px; overflow:hidden;
-  border:4px solid #fff;
-  box-shadow:0 16px 38px rgba(22,50,92,.24), 0 0 0 3px rgba(45,140,255,.25);
-  background:#82D4FF;
-  transition:box-shadow .25s ease, transform .25s ease;
-}
-.bluey-media picture, .bluey-img{
-  display:block; width:100%; height:100%; object-fit:cover;
-  pointer-events:none; user-select:none;
-}
+.act-dance.dance-sleepytime .sleepy-stars{opacity:1; animation:starDrift 7s linear infinite}
+@keyframes starDrift{from{background-position:0 0, 22px 18px, 0 0}to{background-position:18px 78px, 12px 70px, 0 0}}
 
-/* Idle / Listening / Thinking / Talking states */
-.state-idle .bluey-media{animation:blueyBreathe 4.2s ease-in-out infinite}
-@keyframes blueyBreathe{
-  0%,100%{transform:translateY(0) scale(1)}
-  50%{transform:translateY(-3px) scale(1.008)}
-}
-.state-listening .bluey-media{
-  box-shadow:0 0 0 4px #38B6FF, 0 0 30px rgba(45,140,255,.65), 0 16px 38px rgba(22,50,92,.24);
-  animation:blueyListen 1.4s ease-in-out infinite;
-}
-@keyframes blueyListen{
-  0%,100%{transform:scale(1.01)}
-  50%{transform:scale(1.025)}
-}
-.state-thinking .bluey-media{
-  box-shadow:0 0 0 4px var(--sunny), 0 0 28px rgba(255,209,102,.7), 0 16px 38px rgba(22,50,92,.22);
-}
-.state-talking .bluey-media{
-  box-shadow:0 0 0 4px #6CC24A, 0 0 30px rgba(108,194,74,.6), 0 16px 38px rgba(22,50,92,.24);
-  animation:blueyTalk .62s ease-in-out infinite;
-}
-@keyframes blueyTalk{
-  0%,100%{transform:translateY(0) rotate(0)}
-  25%{transform:translateY(-4px) rotate(-1deg)}
-  75%{transform:translateY(-2px) rotate(1deg)}
-}
+/* Subtle floating soap bubbles over the full-screen backyard */
+#skyFx{position:fixed; inset:0; pointer-events:none; z-index:1}
 
-/* Action animations */
-.act-wave .bluey-media{animation:blueyWave .55s ease-in-out 4}
-@keyframes blueyWave{
-  0%,100%{transform:rotate(0) scale(1)}
-  30%{transform:rotate(-3deg) scale(1.03)}
-  70%{transform:rotate(3deg) scale(1.03)}
-}
-.act-laugh .bluey-media{animation:blueyLaugh .42s ease-in-out 5}
-@keyframes blueyLaugh{
-  0%,100%{transform:translateY(0) scale(1)}
-  50%{transform:translateY(-8px) scale(1.035)}
-}
-.act-nod .bluey-media{animation:blueyNod .5s ease-in-out 3}
-@keyframes blueyNod{
-  0%,100%{transform:translateY(0)}
-  45%{transform:translateY(7px) scale(.99)}
-}
-
-/* Floating FX inside card */
-.fx{position:absolute; pointer-events:none; opacity:0; transition:opacity .2s}
+/* Floating FX cues over the full-screen scene */
+.fx{position:absolute; z-index:6; pointer-events:none; opacity:0; transition:opacity .2s}
 .fx-hooray{
-  top:12px; left:50%; transform:translateX(-50%);
+  top:72px; left:50%; transform:translateX(-50%);
   background:linear-gradient(135deg,#FFD166,#FF9F1C); color:var(--navy);
-  font-weight:900; font-size:1.15rem; padding:6px 16px; border-radius:999px;
-  border:2px solid #fff; box-shadow:0 6px 18px rgba(22,50,92,.25);
+  font-weight:900; font-size:1.25rem; padding:7px 18px; border-radius:999px;
+  border:3px solid #fff; box-shadow:0 8px 22px rgba(22,50,92,.28);
 }
 .act-laugh .fx-hooray{opacity:1; animation:popFloat 1.1s ease-in-out infinite}
 @keyframes popFloat{
   0%,100%{transform:translateX(-50%) translateY(0) scale(1)}
-  50%{transform:translateX(-50%) translateY(-6px) scale(1.08)}
+  50%{transform:translateX(-50%) translateY(-8px) scale(1.08)}
 }
-.fx-notes{top:14px; right:14px; font-size:1.75rem; color:#FFD166; text-shadow:0 2px 8px rgba(22,50,92,.45)}
-.fx-notes2{top:22px; left:14px; font-size:1.6rem; color:#FF5E5B; text-shadow:0 2px 8px rgba(22,50,92,.4)}
-.fx-sparkles{bottom:14px; right:14px; font-size:1.55rem; text-shadow:0 2px 8px rgba(22,50,92,.35)}
+.fx-notes{top:80px; right:22px; font-size:2.1rem; color:#FFD166; text-shadow:0 3px 10px rgba(22,50,92,.45)}
+.fx-notes2{top:94px; left:22px; font-size:1.95rem; color:#FF5E5B; text-shadow:0 3px 10px rgba(22,50,92,.45)}
+.fx-sparkles{top:145px; right:30px; font-size:1.8rem; text-shadow:0 3px 10px rgba(22,50,92,.35)}
 .act-dance .fx-notes{opacity:1; animation:floatNote 1.6s ease-in-out infinite}
 .act-dance .fx-notes2{opacity:1; animation:floatNote 2.1s ease-in-out .35s infinite}
 .act-dance .fx-sparkles{opacity:1; animation:twinkleFx 1.4s ease-in-out infinite}
-@keyframes floatNote{
-  0%,100%{transform:translateY(4px) rotate(-8deg)}
-  50%{transform:translateY(-10px) rotate(10deg)}
-}
-@keyframes twinkleFx{
-  0%,100%{transform:scale(.95); opacity:.78}
-  50%{transform:scale(1.18); opacity:1}
-}
+@keyframes floatNote{0%,100%{transform:translateY(5px) rotate(-8deg)}50%{transform:translateY(-12px) rotate(10deg)}}
+@keyframes twinkleFx{0%,100%{transform:scale(.95); opacity:.8}50%{transform:scale(1.2); opacity:1}}
+
 .fx-listen{
-  inset:8px; border-radius:20px; border:3px dashed rgba(255,255,255,.85);
+  inset:10px; border-radius:22px;
+  border:4px solid rgba(56,182,255,.85);
+  box-shadow:inset 0 0 32px rgba(45,140,255,.45);
 }
 .state-listening .fx-listen{opacity:1; animation:pulseBorder 1.2s ease-in-out infinite}
-@keyframes pulseBorder{0%,100%{opacity:.4}50%{opacity:1}}
+@keyframes pulseBorder{0%,100%{opacity:.35}50%{opacity:1}}
+
 .fx-think{
-  bottom:14px; left:50%; transform:translateX(-50%);
-  display:flex; gap:7px; background:rgba(255,255,255,.92);
-  padding:8px 14px; border-radius:999px; box-shadow:0 4px 14px rgba(22,50,92,.2);
+  top:76px; left:50%; transform:translateX(-50%);
+  display:flex; gap:8px; background:rgba(255,255,255,.92);
+  padding:8px 16px; border-radius:999px; box-shadow:0 6px 18px rgba(22,50,92,.22);
 }
 .fx-think i{width:9px; height:9px; border-radius:50%; background:var(--bluey); display:block}
 .state-thinking .fx-think{opacity:1}
@@ -187,121 +112,87 @@ select option, select optgroup{background:#fff; color:var(--navy)}
 .state-thinking .fx-think i:nth-child(3){animation:dotBounce .9s ease-in-out .3s infinite}
 @keyframes dotBounce{0%,80%,100%{transform:translateY(0); opacity:.45}40%{transform:translateY(-6px); opacity:1}}
 
-/* ============ 5 BLUEY DANCE MODE ANIMATIONS ============ */
-/* 1. Dance Mode: bouncy upbeat happy groove */
-.act-dance.dance-dancemode .bluey-media{
-  animation:dmBounce .7s ease-in-out infinite;
-  box-shadow:0 0 32px rgba(255,209,102,.85), 0 0 0 4px #FFD166;
+/* Top bar floating over full-screen sky */
+.topbar{
+  position:relative; z-index:3;
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  padding:max(10px, env(safe-area-inset-top)) 14px 6px;
+  pointer-events:none;
 }
-@keyframes dmBounce{
-  0%,100%{transform:translateY(0) rotate(-2deg) scale(1)}
-  25%{transform:translateY(-9px) rotate(2deg) scale(1.025)}
-  50%{transform:translateY(0) rotate(2.5deg) scale(1)}
-  75%{transform:translateY(-8px) rotate(-2.5deg) scale(1.025)}
+.brand, .top-controls{pointer-events:auto}
+.brand{
+  font-weight:800; font-size:1.22rem; letter-spacing:.2px;
+  display:flex; align-items:center; gap:8px;
+  color:#fff; text-shadow:0 2px 10px rgba(22,50,92,.45);
 }
-/* 2. Keepy Uppy Beat: lively springy hop */
-.act-dance.dance-keepyuppy .bluey-media{
-  animation:kuHop .82s cubic-bezier(.34,1.56,.64,1) infinite;
-  box-shadow:0 0 34px rgba(255,94,91,.75), 0 0 0 4px #FF5E5B;
+.brand-badge{
+  display:inline-flex; align-items:center; justify-content:center;
+  width:34px; height:34px; border-radius:50%;
+  background:linear-gradient(145deg,#FFF4CC,#FFD166);
+  box-shadow:0 3px 10px rgba(22,50,92,.25);
+  font-size:1.12rem;
 }
-@keyframes kuHop{
-  0%,100%{transform:translateY(2px) scaleX(1.02) scaleY(.98)}
-  45%{transform:translateY(-14px) scaleX(.98) scaleY(1.03)}
-  70%{transform:translateY(-5px) rotate(2deg)}
+.top-controls{display:flex; align-items:center; gap:8px}
+select, input[type=text], input[type=password]{
+  background:rgba(255,255,255,.9); color:var(--navy);
+  border:2px solid rgba(255,255,255,.95); border-radius:14px;
+  padding:7px 11px; font:inherit; font-size:.92rem; outline:none;
+  box-shadow:0 4px 14px rgba(22,50,92,.16);
+  backdrop-filter:blur(8px);
 }
-/* 3. Grannies Groove: silly wobbly disco party */
-.act-dance.dance-grannies .bluey-media{
-  animation:grannyGroove 1.05s ease-in-out infinite, partyGlow 1.6s linear infinite;
+select:focus, input[type=text]:focus, input[type=password]:focus{
+  border-color:var(--bluey); box-shadow:0 0 0 3px rgba(45,140,255,.25);
 }
-@keyframes grannyGroove{
-  0%,100%{transform:rotate(-4.5deg) translateX(-6px) scale(1.01)}
-  25%{transform:rotate(0) translateY(-7px) scale(1.03)}
-  50%{transform:rotate(4.5deg) translateX(6px) scale(1.01)}
-  75%{transform:rotate(0) translateY(-5px) scale(1.025)}
+select option, select optgroup{background:#fff; color:var(--navy)}
+.icon-btn{
+  background:rgba(255,255,255,.9); border:2px solid rgba(255,255,255,.95);
+  color:var(--navy); border-radius:14px; width:40px; height:40px;
+  display:grid; place-items:center; cursor:pointer;
+  box-shadow:0 4px 14px rgba(22,50,92,.18);
+  transition:transform .12s;
 }
-@keyframes partyGlow{
-  0%{box-shadow:0 0 34px rgba(255,94,91,.85), 0 0 0 4px #FF5E5B}
-  25%{box-shadow:0 0 34px rgba(255,209,102,.9), 0 0 0 4px #FFD166}
-  50%{box-shadow:0 0 34px rgba(108,194,74,.85), 0 0 0 4px #6CC24A}
-  75%{box-shadow:0 0 34px rgba(45,140,255,.85), 0 0 0 4px #2D8CFF}
-  100%{box-shadow:0 0 34px rgba(255,94,91,.85), 0 0 0 4px #FF5E5B}
+.icon-btn:hover{transform:scale(1.05)}
+.icon-btn:active{transform:scale(.95)}
+
+/* Floating HUD layer: middle is open & pass-through so tapping Bluey works cleanly! */
+.hud-layer{
+  position:relative; z-index:3; flex:1;
+  display:flex; flex-direction:column; justify-content:flex-end; align-items:center;
+  padding:0 14px 8px;
+  pointer-events:none;
 }
-/* 4. Freeze Dance: energetic pop-and-freeze rhythm */
-.act-dance.dance-freeze .bluey-media{
-  animation:freezePop 2.4s ease-in-out infinite;
-  box-shadow:0 0 34px rgba(56,182,255,.85), 0 0 0 4px #7CE7FF;
+.hud-bottom{
+  width:min(620px, 100%);
+  display:flex; flex-direction:column; align-items:center; gap:7px;
+  pointer-events:none;
 }
-@keyframes freezePop{
-  0%{transform:translateY(0) rotate(-3deg)}
-  12%{transform:translateY(-10px) rotate(3deg) scale(1.03)}
-  24%{transform:translateY(0) rotate(-3deg)}
-  36%{transform:translateY(-10px) rotate(4deg) scale(1.03)}
-  48%,84%{transform:translateY(-4px) rotate(4deg) scale(1.035)} /* FREEZE! */
-  92%{transform:translateY(2px) rotate(-2deg) scale(.99)}
-  100%{transform:translateY(0) rotate(-3deg)}
-}
-/* 5. Sleepytime: cozy starry-night soft sway */
-.bluey-media::after{
-  content:""; position:absolute; inset:0; pointer-events:none; opacity:0; border-radius:inherit;
-  background:
-    radial-gradient(circle, rgba(255,244,180,.95) 0 2.2px, transparent 3.4px),
-    radial-gradient(circle, rgba(255,255,255,.85) 0 1.6px, transparent 2.8px),
-    linear-gradient(180deg, rgba(22,36,92,.32) 0%, rgba(22,36,92,.12) 60%, rgba(22,36,92,.28) 100%);
-  background-size:68px 68px, 44px 44px, 100% 100%;
-  background-position:0 0, 22px 18px, 0 0;
-  transition:opacity .4s ease;
-}
-.act-dance.dance-sleepytime .bluey-media{
-  animation:sleepySway 4.8s ease-in-out infinite, starryGlow 4s ease-in-out infinite;
-}
-.act-dance.dance-sleepytime .bluey-media::after{
-  opacity:1; animation:starDrift 6s linear infinite;
-}
-@keyframes sleepySway{
-  0%,100%{transform:rotate(-1.3deg) translateX(-3px)}
-  50%{transform:rotate(1.3deg) translateX(3px)}
-}
-@keyframes starryGlow{
-  0%,100%{box-shadow:0 0 28px rgba(84,116,220,.65), 0 0 0 4px rgba(255,215,120,.7)}
-  50%{box-shadow:0 0 46px rgba(255,215,120,.85), 0 0 0 4px rgba(130,170,255,.85)}
-}
-@keyframes starDrift{
-  from{background-position:0 0, 22px 18px, 0 0}
-  to{background-position:14px 68px, 10px 62px, 0 0}
-}
-.act-dance.dance-sleepytime .fx-notes, .act-dance.dance-sleepytime .fx-notes2{animation-duration:4s}
+.hud-bottom > *{pointer-events:auto}
 
 /* Dance Mode Picker */
 .dance-picker{
   width:min(540px, 100%);
   background:var(--card);
   border:2px solid var(--card-border);
-  border-radius:22px;
-  padding:10px 12px 12px;
+  border-radius:20px;
+  padding:8px 10px 10px;
   box-shadow:var(--shadow);
-  backdrop-filter:blur(8px);
+  backdrop-filter:blur(10px);
 }
 .dance-picker.hidden{display:none}
-.dp-title{
-  text-align:center; font-weight:800; font-size:.98rem; color:var(--navy);
-  margin-bottom:8px;
-}
-.dp-pills{
-  display:flex; flex-wrap:wrap; gap:7px; justify-content:center;
-}
+.dp-title{text-align:center; font-weight:800; font-size:.94rem; color:var(--navy); margin-bottom:6px}
+.dp-pills{display:flex; flex-wrap:wrap; gap:6px; justify-content:center}
 .dance-pill, .dance-stop{
-  font:inherit; font-size:.88rem; font-weight:700;
-  border-radius:999px; padding:7px 13px; cursor:pointer;
+  font:inherit; font-size:.84rem; font-weight:700;
+  border-radius:999px; padding:6px 12px; cursor:pointer;
   border:2px solid rgba(45,140,255,.28);
-  background:#fff; color:var(--navy);
-  box-shadow:0 3px 8px rgba(22,50,92,.08);
-  transition:transform .12s, background .15s, color .15s, border-color .15s;
+  background:rgba(255,255,255,.95); color:var(--navy);
+  box-shadow:0 3px 8px rgba(22,50,92,.1);
+  transition:transform .12s, background .15s, color .15s;
 }
 .dance-pill:hover{transform:translateY(-1px); border-color:var(--bluey)}
 .dance-pill.active{
   background:linear-gradient(135deg,#2D8CFF,#1B65C7);
   color:#fff; border-color:#1B65C7;
-  box-shadow:0 5px 14px rgba(45,140,255,.38);
 }
 .dance-stop{
   background:linear-gradient(135deg,#FF5E5B,#D93B38);
@@ -310,81 +201,78 @@ select option, select optgroup{background:#fff; color:var(--navy)}
 .dance-stop.hidden{display:none}
 
 /* Two main buttons: Dance & Game */
-.magic{
-  display:flex; gap:12px; justify-content:center; flex-wrap:wrap;
-}
+.magic{display:flex; gap:10px; justify-content:center; flex-wrap:wrap}
 .magic-btn{
-  font:inherit; font-weight:800; font-size:1rem;
-  display:inline-flex; align-items:center; gap:8px;
-  padding:10px 22px; border-radius:999px; cursor:pointer;
-  border:3px solid #fff; color:#fff;
-  box-shadow:0 8px 20px rgba(22,50,92,.2);
+  font:inherit; font-weight:800; font-size:.96rem;
+  display:inline-flex; align-items:center; gap:7px;
+  padding:8px 20px; border-radius:999px; cursor:pointer;
+  border:3px solid rgba(255,255,255,.96); color:#fff;
+  box-shadow:0 6px 18px rgba(22,50,92,.26);
   transition:transform .12s, box-shadow .15s;
 }
 .magic-btn:hover{transform:translateY(-2px)}
 .magic-btn:active{transform:scale(.96)}
 .m-dance{background:linear-gradient(135deg,#FF8A3D,#FF5E5B)}
-.m-dance.active{box-shadow:0 0 0 4px #FFD166, 0 8px 22px rgba(255,94,91,.45)}
+.m-dance.active{box-shadow:0 0 0 4px #FFD166, 0 8px 22px rgba(255,94,91,.5)}
 .m-game{background:linear-gradient(135deg,#2D8CFF,#1B65C7)}
-.mb-icon{font-size:1.18rem}
+.mb-icon{font-size:1.12rem}
 
 /* Status & Subtitles */
 .status{
-  font-size:.94rem; font-weight:700; color:var(--navy);
-  background:rgba(255,255,255,.72);
-  padding:5px 14px; border-radius:999px;
-  box-shadow:0 2px 8px rgba(22,50,92,.08);
-  text-align:center;
-}
-.subtitles{
-  width:min(620px, 100%);
-  background:var(--card);
-  border:2px solid var(--card-border);
-  border-radius:20px;
-  padding:12px 16px;
-  box-shadow:var(--shadow);
+  font-size:.86rem; font-weight:700; color:var(--navy);
+  background:rgba(255,255,255,.82);
+  padding:4px 13px; border-radius:999px;
+  box-shadow:0 3px 10px rgba(22,50,92,.14);
   backdrop-filter:blur(8px);
   text-align:center;
 }
-.heard{font-size:.88rem; color:var(--navy-soft); min-height:1.1em; margin-bottom:3px; font-weight:600}
-.reply{font-size:1.08rem; font-weight:700; line-height:1.42; color:var(--navy)}
+.subtitles{
+  width:100%;
+  background:var(--card);
+  border:2px solid var(--card-border);
+  border-radius:18px;
+  padding:9px 14px;
+  box-shadow:var(--shadow);
+  backdrop-filter:blur(10px);
+  text-align:center;
+}
+.heard{font-size:.84rem; color:var(--navy-soft); min-height:0; margin-bottom:2px; font-weight:600}
+.heard:empty{display:none}
+.reply{font-size:1.02rem; font-weight:700; line-height:1.38; color:var(--navy)}
 .reply.error{color:#C62828}
 
 /* Footer Controls */
 .controls{
-  position:relative; z-index:2;
-  display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap;
-  padding:8px 14px max(12px, env(safe-area-inset-bottom));
-  background:rgba(255,255,255,.55);
-  border-top:2px solid rgba(255,255,255,.75);
-  backdrop-filter:blur(10px);
+  position:relative; z-index:3;
+  display:flex; align-items:center; justify-content:center; gap:9px; flex-wrap:wrap;
+  padding:8px 12px max(10px, env(safe-area-inset-bottom));
+  background:rgba(255,255,255,.72);
+  border-top:2px solid rgba(255,255,255,.88);
+  backdrop-filter:blur(12px);
 }
-.type-form{
-  order:2; flex:1 1 220px; max-width:420px;
-  display:flex; gap:6px;
-}
+.type-form{order:2; flex:1 1 200px; max-width:420px; display:flex; gap:6px}
 .type-form input{flex:1; min-width:0}
 .send-btn{
   background:linear-gradient(135deg,#2D8CFF,#1B65C7);
   color:#fff; border:none; border-radius:14px;
-  width:46px; height:44px; font-size:1.1rem; cursor:pointer;
+  width:44px; height:42px; font-size:1.05rem; cursor:pointer;
   box-shadow:0 4px 12px rgba(45,140,255,.32);
 }
 .mic-btn{
   order:1; position:relative;
-  width:68px; height:68px; border-radius:50%;
+  width:62px; height:62px; border-radius:50%;
   border:4px solid #fff;
   background:linear-gradient(145deg,#FF5E5B,#E03E3B);
   color:#fff; cursor:pointer;
   display:grid; place-items:center;
-  box-shadow:0 8px 22px rgba(224,62,59,.42);
+  box-shadow:0 8px 20px rgba(224,62,59,.45);
   transition:transform .12s;
 }
 .mic-btn:hover{transform:scale(1.05)}
 .mic-btn:active{transform:scale(.95)}
 .mic-btn.listening{
   background:linear-gradient(145deg,#2D8CFF,#1B65C7);
-  box-shadow:0 0 0 6px rgba(45,140,255,.32), 0 8px 22px rgba(45,140,255,.45);
+  box-shadow:0 0 0 6px rgba(45,140,255,.35), 0 8px 20px rgba(45,140,255,.45);
 }
 .mic-ring{
   position:absolute; inset:-6px; border-radius:50%;
@@ -394,34 +282,28 @@ select option, select optgroup{background:#fff; color:var(--navy)}
 @keyframes micPulse{from{transform:scale(1); opacity:.8}to{transform:scale(1.38); opacity:0}}
 
 .hf-btn{
-  order:3; display:inline-flex; align-items:center; gap:6px;
-  background:rgba(255,255,255,.92); color:var(--navy);
+  order:3; display:inline-flex; align-items:center; gap:5px;
+  background:rgba(255,255,255,.94); color:var(--navy);
   border:2px solid rgba(45,140,255,.3); border-radius:14px;
-  padding:8px 12px; height:44px; font:inherit; font-weight:700; font-size:.88rem;
-  cursor:pointer; box-shadow:0 3px 10px rgba(22,50,92,.1);
+  padding:7px 11px; height:42px; font:inherit; font-weight:700; font-size:.86rem;
+  cursor:pointer; box-shadow:0 3px 10px rgba(22,50,92,.12);
 }
-.hf-btn.on{
-  background:linear-gradient(135deg,#6CC24A,#4EA832);
-  color:#fff; border-color:#4EA832;
-}
-.hf-state{
-  font-size:.75rem; padding:2px 6px; border-radius:999px;
-  background:rgba(22,50,92,.1);
-}
+.hf-btn.on{background:linear-gradient(135deg,#6CC24A,#4EA832); color:#fff; border-color:#4EA832}
+.hf-state{font-size:.74rem; padding:2px 6px; border-radius:999px; background:rgba(22,50,92,.1)}
 .hf-btn.on .hf-state{background:rgba(255,255,255,.25)}
 
 .small-btn{
-  order:4; background:rgba(255,255,255,.92);
+  order:4; background:rgba(255,255,255,.94);
   border:2px solid rgba(45,140,255,.28); color:var(--navy);
-  border-radius:14px; width:44px; height:44px;
-  cursor:pointer; font-size:1.1rem;
-  box-shadow:0 3px 10px rgba(22,50,92,.1);
+  border-radius:14px; width:42px; height:42px;
+  cursor:pointer; font-size:1.05rem;
+  box-shadow:0 3px 10px rgba(22,50,92,.12);
 }
 
 /* Modal (Settings) */
 .modal{
   position:fixed; inset:0; z-index:20;
-  background:rgba(22,50,92,.52); backdrop-filter:blur(4px);
+  background:rgba(22,50,92,.55); backdrop-filter:blur(4px);
   display:flex; align-items:center; justify-content:center; padding:16px;
 }
 .modal.hidden{display:none}
@@ -451,17 +333,9 @@ select option, select optgroup{background:#fff; color:var(--navy)}
   display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;
   border-top:1px solid rgba(45,140,255,.15);
 }
-.btn{
-  font:inherit; font-weight:700; border-radius:14px;
-  padding:9px 16px; cursor:pointer; border:2px solid transparent;
-}
-.btn.primary{
-  background:linear-gradient(135deg,#2D8CFF,#1B65C7);
-  color:#fff; box-shadow:0 4px 12px rgba(45,140,255,.32);
-}
-.btn.secondary{
-  background:#fff; color:var(--navy); border-color:rgba(45,140,255,.3);
-}
+.btn{font:inherit; font-weight:700; border-radius:14px; padding:9px 16px; cursor:pointer; border:2px solid transparent}
+.btn.primary{background:linear-gradient(135deg,#2D8CFF,#1B65C7); color:#fff; box-shadow:0 4px 12px rgba(45,140,255,.32)}
+.btn.secondary{background:#fff; color:var(--navy); border-color:rgba(45,140,255,.3)}
 .btn.big{font-size:1.1rem; padding:12px 28px; border-radius:999px}
 .settings-msg{min-height:1.2em; font-size:.9rem; font-weight:700; margin:4px 0 0; color:var(--bluey-dark)}
 .close-x{
@@ -469,10 +343,7 @@ select option, select optgroup{background:#fff; color:var(--navy)}
   background:rgba(45,140,255,.12); border:none; color:var(--navy);
   width:34px; height:34px; border-radius:50%; font-size:1.1rem; cursor:pointer;
 }
-.version-tag{
-  text-align:center; font-size:.78rem; color:var(--navy-soft);
-  margin:2px 0 14px; opacity:.85;
-}
+.version-tag{text-align:center; font-size:.78rem; color:var(--navy-soft); margin:2px 0 14px; opacity:.85}
 
 /* Keepy Uppy! Game Overlay */
 .game-overlay{
@@ -494,10 +365,7 @@ select option, select optgroup{background:#fff; color:var(--navy)}
   border-bottom:2px solid rgba(45,140,255,.2);
 }
 .game-hud .small-btn{order:0; width:36px; height:36px; font-size:1rem}
-#gameCanvas{
-  flex:1; width:100%; height:100%; display:block;
-  touch-action:none; cursor:pointer;
-}
+#gameCanvas{flex:1; width:100%; height:100%; display:block; touch-action:none; cursor:pointer}
 .game-start{
   position:absolute; inset:54px 0 0 0; z-index:3;
   background:rgba(22,50,92,.38); backdrop-filter:blur(3px);
@@ -513,14 +381,14 @@ select option, select optgroup{background:#fff; color:var(--navy)}
 .game-panel h2{margin:0 0 8px; font-size:1.35rem}
 .game-panel p{margin:0 0 16px; font-size:.95rem; line-height:1.45; color:var(--navy-soft)}
 
-/* Responsive tweaks for compact phones */
+/* Phone (portrait) tuning: keep Bluey centered nicely above the bottom HUD */
 @media (max-width:520px){
+  .stage-vid{object-position:center 30%}
   .topbar{padding:max(8px, env(safe-area-inset-top)) 10px 4px}
-  .brand{font-size:1.1rem}
-  .bluey-wrap{width:min(300px, 74vw, 39dvh)}
-  .magic-btn{padding:9px 18px; font-size:.95rem}
-  .subtitles{padding:10px 12px}
-  .reply{font-size:1rem}
-  .mic-btn{width:60px; height:60px}
+  .brand{font-size:1.05rem}
+  .magic-btn{padding:7px 16px; font-size:.9rem}
+  .subtitles{padding:8px 11px}
+  .reply{font-size:.95rem}
+  .mic-btn{width:56px; height:56px}
   .hf-text{display:none}
 }

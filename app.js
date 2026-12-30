@@ -103,7 +103,7 @@
     function resize() {
       W = c.width = window.innerWidth; H = c.height = window.innerHeight;
       clouds = [];
-      for (var i = 0; i < 6; i++) {
+      for (var i = 0; i < 0; i++) {
         clouds.push({
           x: Math.random() * W,
           y: 26 + Math.random() * Math.min(260, H * 0.34),
@@ -162,6 +162,24 @@
   })();
 
   // ---------- Bluey states ----------
+
+  var vidIdle = $("vidIdle"), vidTalk = $("vidTalk"), vidDance = $("vidDance");
+  function playVid(v) {
+    if (!v) return;
+    try {
+      v.muted = true;
+      var p = v.play();
+      if (p && p.catch) p.catch(function () {});
+    } catch (e) {}
+  }
+  function syncStageVideos() {
+    var dancing = blueyWrap && blueyWrap.classList.contains("act-dance");
+    var talking = state === "talking" && !dancing;
+    playVid(vidIdle);
+    if (talking) playVid(vidTalk);
+    if (dancing) playVid(vidDance);
+  }
+  document.addEventListener("pointerdown", syncStageVideos, { passive: true });
   var state = "idle";
   var actionTimer = null;
   function emit(name, detail) { try { document.dispatchEvent(new CustomEvent(name, { detail: detail })); } catch (e) {} }
@@ -170,6 +188,7 @@
     emit("bluey:state", s);
     blueyWrap.classList.remove("state-idle", "state-listening", "state-thinking", "state-talking");
     blueyWrap.classList.add("state-" + s);
+    syncStageVideos();
   }
   function clearAction() {
     var wasDance = blueyWrap.classList.contains("act-dance");
@@ -178,6 +197,7 @@
     if (wasDance) {
       stopDanceMusic();
       emit("bluey:danceend");
+      syncStageVideos();
     }
   }
   function playAction(a, opts) {
@@ -186,6 +206,7 @@
     clearAction();
     void blueyWrap.offsetWidth;
     blueyWrap.classList.add("act-" + a);
+    syncStageVideos();
     emit("bluey:action", a);
     if (a === "dance") {
       var dstyle = DANCE_TUNES[opts.style] ? opts.style : "dancemode";
@@ -208,6 +229,7 @@
   var SYSTEM_PROMPT = [
     "You are Bluey, the cheerful, imaginative 7-year-old Blue Heeler puppy from Brisbane, talking with a young child and their family in a friendly talking web app.",
     "Personality: warm, playful, silly, kind, curious, and full of imagination. Occasionally use fun Bluey phrases naturally like 'Hooray!', 'For real life!', or 'Wackadoo!', but never in every sentence.",
+    "NEVER repeat, parrot, or echo what the user just said. Always reciprocate with a genuine, direct, proper answer to their question or a playful, natural response to what they shared — like a real talking friend, not an echo toy.",
     "Keep every reply short: one to three sentences.",
     "Write the whole reply only in the script of that one language; never mix in words or characters from another language (for example, never put Korean, Hindi or English words inside a Tamil reply). " +
     "ALWAYS reply in the same language the user used. If the user writes in Tamil, reply in Tamil; in Hindi, reply in Hindi; and so on.",

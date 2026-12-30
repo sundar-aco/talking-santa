@@ -7,9 +7,34 @@
 <meta name="theme-color" content="#38B6FF">
 <title>Talking Bluey</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐾</text></svg>">
-<link rel="stylesheet" href="style.css?v=20261230a">
+<link rel="stylesheet" href="style.css?v=20261230b">
 </head>
 <body>
+
+<!-- Full-window edge-to-edge animated Bluey backyard stage (no card frame) -->
+<div id="blueyWrap" class="bluey-stage state-idle" title="Tap Bluey to talk" role="button" tabindex="0" aria-label="Tap Bluey to talk">
+  <video id="vidIdle" class="stage-vid vid-idle" autoplay muted loop playsinline preload="auto" poster="bluey.webp?v=20261230b" aria-label="Bluey waving happily in her sunny backyard">
+    <source src="bluey-idle.webm?v=20261230b" type="video/webm">
+    <source src="bluey-idle.mp4?v=20261230b" type="video/mp4">
+  </video>
+  <video id="vidTalk" class="stage-vid vid-talk" autoplay muted loop playsinline preload="auto" poster="bluey.webp?v=20261230b" aria-hidden="true">
+    <source src="bluey-talk.webm?v=20261230b" type="video/webm">
+    <source src="bluey-talk.mp4?v=20261230b" type="video/mp4">
+  </video>
+  <video id="vidDance" class="stage-vid vid-dance" autoplay muted loop playsinline preload="auto" poster="bluey.webp?v=20261230b" aria-hidden="true">
+    <source src="bluey-dance.webm?v=20261230b" type="video/webm">
+    <source src="bluey-dance.mp4?v=20261230b" type="video/mp4">
+  </video>
+  <div class="stage-vignette" aria-hidden="true"></div>
+  <div class="sleepy-stars" aria-hidden="true"></div>
+  <span class="fx fx-hooray" aria-hidden="true">Hooray!</span>
+  <span class="fx fx-notes" aria-hidden="true">&#9834; &#9835;</span>
+  <span class="fx fx-notes2" aria-hidden="true">&#9835; &#9836;</span>
+  <span class="fx fx-sparkles" aria-hidden="true">✨ 🎈</span>
+  <span class="fx fx-listen" aria-hidden="true"></span>
+  <span class="fx fx-think" aria-hidden="true"><i></i><i></i><i></i></span>
+</div>
+
 <canvas id="skyFx" aria-hidden="true"></canvas>
 
 <header class="topbar">
@@ -66,44 +91,31 @@
   </div>
 </header>
 
-<main class="stage">
-  <div id="blueyWrap" class="bluey-wrap state-idle" title="Tap Bluey to talk" role="button" tabindex="0" aria-label="Tap Bluey to talk">
-    <div class="bluey-media" id="blueyMedia">
-      <picture>
-        <source srcset="bluey.webp?v=20261230a" type="image/webp">
-        <img id="blueyImg" class="bluey-img" src="bluey.png?v=20261230a" alt="Bluey waving happily in her sunny backyard">
-      </picture>
-      <span class="fx fx-hooray" aria-hidden="true">Hooray!</span>
-      <span class="fx fx-notes" aria-hidden="true">&#9834; &#9835;</span>
-      <span class="fx fx-notes2" aria-hidden="true">&#9835; &#9836;</span>
-      <span class="fx fx-sparkles" aria-hidden="true">✨ 🎈</span>
-      <span class="fx fx-listen" aria-hidden="true"></span>
-      <span class="fx fx-think" aria-hidden="true"><i></i><i></i><i></i></span>
+<main class="hud-layer">
+  <div class="hud-bottom">
+    <div class="dance-picker hidden" id="dancePicker" role="group" aria-label="Choose a Dance Mode song">
+      <div class="dp-title">Dance Mode! 🎈</div>
+      <div class="dp-pills">
+        <button class="dance-pill" data-dance="dancemode" aria-pressed="false"><span aria-hidden="true">💃</span> Dance Mode</button>
+        <button class="dance-pill" data-dance="keepyuppy" aria-pressed="false"><span aria-hidden="true">🎈</span> Keepy Uppy Beat</button>
+        <button class="dance-pill" data-dance="grannies" aria-pressed="false"><span aria-hidden="true">👵</span> Grannies Groove</button>
+        <button class="dance-pill" data-dance="freeze" aria-pressed="false"><span aria-hidden="true">🧊</span> Freeze Dance</button>
+        <button class="dance-pill" data-dance="sleepytime" aria-pressed="false"><span aria-hidden="true">🌙</span> Sleepytime</button>
+        <button class="dance-stop hidden" id="danceStopBtn" aria-label="Stop dancing"><span aria-hidden="true">⏹</span> Stop</button>
+      </div>
     </div>
-  </div>
 
-  <div class="dance-picker hidden" id="dancePicker" role="group" aria-label="Choose a Dance Mode song">
-    <div class="dp-title">Dance Mode! 🎈</div>
-    <div class="dp-pills">
-      <button class="dance-pill" data-dance="dancemode" aria-pressed="false"><span aria-hidden="true">💃</span> Dance Mode</button>
-      <button class="dance-pill" data-dance="keepyuppy" aria-pressed="false"><span aria-hidden="true">🎈</span> Keepy Uppy Beat</button>
-      <button class="dance-pill" data-dance="grannies" aria-pressed="false"><span aria-hidden="true">👵</span> Grannies Groove</button>
-      <button class="dance-pill" data-dance="freeze" aria-pressed="false"><span aria-hidden="true">🧊</span> Freeze Dance</button>
-      <button class="dance-pill" data-dance="sleepytime" aria-pressed="false"><span aria-hidden="true">🌙</span> Sleepytime</button>
-      <button class="dance-stop hidden" id="danceStopBtn" aria-label="Stop dancing"><span aria-hidden="true">⏹</span> Stop</button>
+    <nav class="magic" id="twoButtons" aria-label="Dance and Game">
+      <button class="magic-btn m-dance" id="danceBtn" aria-pressed="false" aria-expanded="false" aria-controls="dancePicker"><span class="mb-icon" aria-hidden="true">💃</span><span class="mb-text">Dance</span></button>
+      <button class="magic-btn m-game" id="gameBtn"><span class="mb-icon" aria-hidden="true">🎈</span><span class="mb-text">Game</span></button>
+    </nav>
+
+    <div class="status" id="status" aria-live="polite">Tap the mic or Bluey to talk</div>
+
+    <div class="subtitles" id="subtitles" aria-live="polite">
+      <div class="heard" id="heard"></div>
+      <div class="reply" id="replyText">Wackadoo! Hi! Tap the microphone and let's play! 🎈</div>
     </div>
-  </div>
-
-  <nav class="magic" id="twoButtons" aria-label="Dance and Game">
-    <button class="magic-btn m-dance" id="danceBtn" aria-pressed="false" aria-expanded="false" aria-controls="dancePicker"><span class="mb-icon" aria-hidden="true">💃</span><span class="mb-text">Dance</span></button>
-    <button class="magic-btn m-game" id="gameBtn"><span class="mb-icon" aria-hidden="true">🎈</span><span class="mb-text">Game</span></button>
-  </nav>
-
-  <div class="status" id="status" aria-live="polite">Tap the mic or Bluey to talk</div>
-
-  <div class="subtitles" id="subtitles" aria-live="polite">
-    <div class="heard" id="heard"></div>
-    <div class="reply" id="replyText">Wackadoo! Hi! Tap the microphone and let's play! 🎈</div>
   </div>
 </main>
 
@@ -113,7 +125,7 @@
     <button type="submit" class="send-btn" aria-label="Send">➤</button>
   </form>
   <button id="micBtn" class="mic-btn" aria-label="Talk to Bluey" title="Talk to Bluey">
-    <svg viewBox="0 0 24 24" width="40" height="40" aria-hidden="true"><path fill="currentColor" d="M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4Zm6.3-4a.9.9 0 0 0-1.8 0 4.5 4.5 0 0 1-9 0 .9.9 0 0 0-1.8 0 6.3 6.3 0 0 0 5.4 6.2V20H9a.9.9 0 0 0 0 1.8h6a.9.9 0 0 0 0-1.8h-2.1v-2.8A6.3 6.3 0 0 0 18.3 11Z"/></svg>
+    <svg viewBox="0 0 24 24" width="38" height="38" aria-hidden="true"><path fill="currentColor" d="M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4Zm6.3-4a.9.9 0 0 0-1.8 0 4.5 4.5 0 0 1-9 0 .9.9 0 0 0-1.8 0 6.3 6.3 0 0 0 5.4 6.2V20H9a.9.9 0 0 0 0 1.8h6a.9.9 0 0 0 0-1.8h-2.1v-2.8A6.3 6.3 0 0 0 18.3 11Z"/></svg>
     <span class="mic-ring"></span>
   </button>
   <button id="handsFreeBtn" class="hf-btn" aria-pressed="false" title="Hands-free: keep listening without pressing the mic">
@@ -154,7 +166,7 @@
       <button id="saveSettingsBtn" type="button" class="btn primary">Save</button>
     </div>
     <button id="closeSettings" class="close-x" aria-label="Close">✕</button>
-    <p class="version-tag" id="versionTag">Talking Bluey v4.0</p>
+    <p class="version-tag" id="versionTag">Talking Bluey v4.1</p>
   </div>
 </div>
 
@@ -178,6 +190,6 @@
   </div>
 </div>
 
-<script src="app.js?v=20261230a"></script>
+<script src="app.js?v=20261230b"></script>
 </body>
 </html>
