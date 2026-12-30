@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b1a3a">
-<title>Talking Santa</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎅</text></svg>">
-<link rel="stylesheet" href="style.css?v=20261220b">
+<meta name="theme-color" content="#38B6FF">
+<title>Talking Bluey</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐾</text></svg>">
+<link rel="stylesheet" href="style.css?v=20261230a">
 </head>
 <body>
-<canvas id="snow" aria-hidden="true"></canvas>
+<canvas id="skyFx" aria-hidden="true"></canvas>
 
 <header class="topbar">
-  <div class="brand"><span class="brand-star">★</span> Talking Santa</div>
+  <div class="brand"><span class="brand-badge" aria-hidden="true">🐾</span> Talking Bluey</div>
   <div class="top-controls">
     <label class="lang-wrap" for="langSelect">
       <span class="sr-only">Language</span>
@@ -67,53 +67,52 @@
 </header>
 
 <main class="stage">
-  <div id="santaWrap" class="santa-wrap state-idle" title="Tap Santa to talk" role="button" tabindex="0" aria-label="Tap Santa to talk">
-    <div class="santa-media" id="santaMedia">
-      <video id="santaVideo" class="santa-img" autoplay muted loop playsinline preload="auto" poster="santa-poster.webp" aria-label="Santa waving in a snowy village">
-        <source src="santa.webm" type="video/webm">
-        <source src="santa.mp4" type="video/mp4">
-        <img class="santa-img" src="santa-user.gif" alt="Santa waving in a snowy village">
-      </video>
-      <span class="fx fx-hoho" aria-hidden="true">Ho! Ho! Ho!</span>
+  <div id="blueyWrap" class="bluey-wrap state-idle" title="Tap Bluey to talk" role="button" tabindex="0" aria-label="Tap Bluey to talk">
+    <div class="bluey-media" id="blueyMedia">
+      <picture>
+        <source srcset="bluey.webp?v=20261230a" type="image/webp">
+        <img id="blueyImg" class="bluey-img" src="bluey.png?v=20261230a" alt="Bluey waving happily in her sunny backyard">
+      </picture>
+      <span class="fx fx-hooray" aria-hidden="true">Hooray!</span>
       <span class="fx fx-notes" aria-hidden="true">&#9834; &#9835;</span>
       <span class="fx fx-notes2" aria-hidden="true">&#9835; &#9836;</span>
-      <span class="fx fx-sparkles" aria-hidden="true">✨ ✨</span>
+      <span class="fx fx-sparkles" aria-hidden="true">✨ 🎈</span>
       <span class="fx fx-listen" aria-hidden="true"></span>
       <span class="fx fx-think" aria-hidden="true"><i></i><i></i><i></i></span>
     </div>
   </div>
 
-  <div class="dance-picker hidden" id="dancePicker" role="group" aria-label="Choose a Christmas dance">
-    <div class="dp-title">Pick a dance! 🎄</div>
+  <div class="dance-picker hidden" id="dancePicker" role="group" aria-label="Choose a Dance Mode song">
+    <div class="dp-title">Dance Mode! 🎈</div>
     <div class="dp-pills">
-      <button class="dance-pill" data-dance="jingle" aria-pressed="false"><span aria-hidden="true">🔔</span> Jingle Bells</button>
-      <button class="dance-pill" data-dance="waltz" aria-pressed="false"><span aria-hidden="true">❄️</span> Merry Waltz</button>
-      <button class="dance-pill" data-dance="disco" aria-pressed="false"><span aria-hidden="true">🪩</span> Holiday Disco</button>
-      <button class="dance-pill" data-dance="sleigh" aria-pressed="false"><span aria-hidden="true">🛷</span> Sleigh Twist</button>
-      <button class="dance-pill" data-dance="silent" aria-pressed="false"><span aria-hidden="true">🌟</span> Silent Night</button>
+      <button class="dance-pill" data-dance="dancemode" aria-pressed="false"><span aria-hidden="true">💃</span> Dance Mode</button>
+      <button class="dance-pill" data-dance="keepyuppy" aria-pressed="false"><span aria-hidden="true">🎈</span> Keepy Uppy Beat</button>
+      <button class="dance-pill" data-dance="grannies" aria-pressed="false"><span aria-hidden="true">👵</span> Grannies Groove</button>
+      <button class="dance-pill" data-dance="freeze" aria-pressed="false"><span aria-hidden="true">🧊</span> Freeze Dance</button>
+      <button class="dance-pill" data-dance="sleepytime" aria-pressed="false"><span aria-hidden="true">🌙</span> Sleepytime</button>
       <button class="dance-stop hidden" id="danceStopBtn" aria-label="Stop dancing"><span aria-hidden="true">⏹</span> Stop</button>
     </div>
   </div>
 
   <nav class="magic" id="twoButtons" aria-label="Dance and Game">
     <button class="magic-btn m-dance" id="danceBtn" aria-pressed="false" aria-expanded="false" aria-controls="dancePicker"><span class="mb-icon" aria-hidden="true">💃</span><span class="mb-text">Dance</span></button>
-    <button class="magic-btn m-game" id="gameBtn"><span class="mb-icon" aria-hidden="true">🎁</span><span class="mb-text">Game</span></button>
+    <button class="magic-btn m-game" id="gameBtn"><span class="mb-icon" aria-hidden="true">🎈</span><span class="mb-text">Game</span></button>
   </nav>
 
-  <div class="status" id="status" aria-live="polite">Tap the mic or Santa to talk</div>
+  <div class="status" id="status" aria-live="polite">Tap the mic or Bluey to talk</div>
 
   <div class="subtitles" id="subtitles" aria-live="polite">
     <div class="heard" id="heard"></div>
-    <div class="reply" id="replyText">Ho ho ho! Hello! Tap the microphone and say something to me. 🎄</div>
+    <div class="reply" id="replyText">Wackadoo! Hi! Tap the microphone and let's play! 🎈</div>
   </div>
 </main>
 
 <footer class="controls">
   <form id="typeForm" class="type-form" autocomplete="off">
-    <input id="typeInput" type="text" placeholder="Or type a message to Santa…" maxlength="300" aria-label="Type a message to Santa">
+    <input id="typeInput" type="text" placeholder="Or type a message to Bluey…" maxlength="300" aria-label="Type a message to Bluey">
     <button type="submit" class="send-btn" aria-label="Send">➤</button>
   </form>
-  <button id="micBtn" class="mic-btn" aria-label="Talk to Santa" title="Talk to Santa">
+  <button id="micBtn" class="mic-btn" aria-label="Talk to Bluey" title="Talk to Bluey">
     <svg viewBox="0 0 24 24" width="40" height="40" aria-hidden="true"><path fill="currentColor" d="M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4Zm6.3-4a.9.9 0 0 0-1.8 0 4.5 4.5 0 0 1-9 0 .9.9 0 0 0-1.8 0 6.3 6.3 0 0 0 5.4 6.2V20H9a.9.9 0 0 0 0 1.8h6a.9.9 0 0 0 0-1.8h-2.1v-2.8A6.3 6.3 0 0 0 18.3 11Z"/></svg>
     <span class="mic-ring"></span>
   </button>
@@ -136,17 +135,17 @@
     <p class="hint">Get a free key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>. The key is saved only in this browser (localStorage) and is never put in the app's files.</p>
     <label for="modelSelect">Gemini model</label>
     <select id="modelSelect"></select>
-    <label class="check"><input type="checkbox" id="voiceToggle" checked> Santa speaks out loud</label>
-    <label for="onlineVoiceSelect">Santa's voice</label>
+    <label class="check"><input type="checkbox" id="voiceToggle" checked> Bluey speaks out loud</label>
+    <label for="onlineVoiceSelect">Bluey's voice</label>
     <select id="onlineVoiceSelect">
-      <option value="gemini">Auto — Gemini Santa Voice when key is set (warm elderly Santa)</option>
-      <option value="device">Device / online voice (older behaviour)</option>
+      <option value="gemini">Auto — Gemini Bluey Voice when key is set (bright &amp; playful)</option>
+      <option value="device">Device / online voice</option>
       <option value="always">Always use the online voice</option>
       <option value="never">Never: only installed voices</option>
     </select>
-    <label for="pitchRange">Voice depth (lower = deeper Santa voice): <span id="pitchVal"></span></label>
-    <input type="range" id="pitchRange" min="0.3" max="1.2" step="0.05">
-    <p class="hint tip" id="edgeTip">Tip: For the most natural male Tamil voice ("Microsoft Valluvar Online (Natural)") and other male Indian-language voices (Hindi, Telugu, Malayalam, Kannada), open this page in Microsoft Edge.</p>
+    <label for="pitchRange">Voice brightness (higher = brighter Bluey voice): <span id="pitchVal"></span></label>
+    <input type="range" id="pitchRange" min="0.8" max="1.4" step="0.05">
+    <p class="hint tip" id="voiceTip">Tip: With a free Gemini API key saved, Bluey speaks with a bright, cheerful voice in English, Tamil, Hindi, and other languages!</p>
     <p class="hint" id="voiceInfo"></p>
     <p id="settingsMsg" class="settings-msg" aria-live="polite"></p>
     <div class="modal-actions">
@@ -155,15 +154,15 @@
       <button id="saveSettingsBtn" type="button" class="btn primary">Save</button>
     </div>
     <button id="closeSettings" class="close-x" aria-label="Close">✕</button>
-    <p class="version-tag" id="versionTag">Talking Santa v3.5</p>
+    <p class="version-tag" id="versionTag">Talking Bluey v4.0</p>
   </div>
 </div>
 
-
-<div id="gameOverlay" class="game-overlay hidden" role="dialog" aria-modal="true" aria-label="Catch the Falling Gifts">
+<!-- Keepy Uppy! game -->
+<div id="gameOverlay" class="game-overlay hidden" role="dialog" aria-modal="true" aria-label="Keepy Uppy! Balloon Game">
   <div class="game-box">
     <div class="game-hud">
-      <span>🎁 Score: <b id="gameScore">0</b></span>
+      <span>🎈 Score: <b id="gameScore">0</b></span>
       <span>⏱ <b id="gameTime">40</b>s</span>
       <span id="gameLives">❤️❤️❤️</span>
       <button id="gameCloseBtn" class="small-btn" aria-label="Close game">✕</button>
@@ -171,14 +170,14 @@
     <canvas id="gameCanvas" width="600" height="800"></canvas>
     <div class="game-start" id="gameStart">
       <div class="game-panel">
-        <h2 id="gamePanelTitle">🎁 Catch the Falling Gifts!</h2>
-        <p id="gamePanelText">Move the sleigh with your finger, mouse or arrow keys. Catch gifts and candy canes, dodge snowballs and coal!</p>
+        <h2 id="gamePanelTitle">🎈 Keepy Uppy!</h2>
+        <p id="gamePanelText">Move Bluey with your finger, mouse, or arrow keys. Bounce colorful balloons (+10 pts, golden star balloon +25 pts!) and dodge prickly pinecones and mud splats!</p>
         <button id="gameStartBtn" class="btn primary big">▶ Start</button>
       </div>
     </div>
   </div>
 </div>
 
-<script src="app.js?v=20261220b"></script>
+<script src="app.js?v=20261230a"></script>
 </body>
 </html>

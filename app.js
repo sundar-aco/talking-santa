@@ -1,17 +1,24 @@
-/* Talking Santa - plain JS, no build step, no paid services.
-   Speech -> text : Chrome Web Speech API (SpeechRecognition)
+/* Talking Bluey v4.0 - plain JS, no build step, no paid services.
+   Speech -> text : Web Speech API (SpeechRecognition) + MediaRecorder -> Gemini audio fallback
    Brain          : Google Gemini API (free tier), called from the browser with the user's own key
-   Text -> speech : browser speechSynthesis
+   Text -> speech : Gemini native TTS (Leda) with lively online/browser fallback
    The API key is stored only in this browser's localStorage. */
 (function () {
   "use strict";
 
   var LS = {
+    key: "talkingBluey.geminiKey",
+    lang: "talkingBluey.lang",
+    model: "talkingBluey.model",
+    voice: "talkingBluey.voiceOn",
+    pitch: "talkingBluey.pitch",
+    online: "talkingBluey.onlineVoice"
+  };
+  var OLD_LS = {
     key: "talkingSanta.geminiKey",
     lang: "talkingSanta.lang",
     model: "talkingSanta.model",
     voice: "talkingSanta.voiceOn",
-    pitch: "talkingSanta.pitch",
     online: "talkingSanta.onlineVoice"
   };
   // Tried in order. If one is retired, busy or out of quota, the next is used automatically.
@@ -59,44 +66,94 @@
     return s.replace(/[\s"'`]/g, "");
   }
 
+  // v4.0: Seamless migration from talkingSanta.* so an existing saved Gemini key works immediately.
+  var migratedKey = cleanKey(lsGet(LS.key, "") || lsGet(OLD_LS.key, ""));
   var settings = {
-    key: cleanKey(lsGet(LS.key, "")),
-    lang: lsGet(LS.lang, "auto"),
-    model: lsGet(LS.model, MODELS[0]),
-    voiceOn: lsGet(LS.voice, "1") === "1",
-    pitch: parseFloat(lsGet(LS.pitch, "0.6")) || 0.6,
-    onlineVoice: lsGet(LS.online, "gemini")
+    key: migratedKey,
+    lang: lsGet(LS.lang, "") || lsGet(OLD_LS.lang, "auto"),
+    model: lsGet(LS.model, "") || lsGet(OLD_LS.model, MODELS[0]),
+    voiceOn: (lsGet(LS.voice, "") || lsGet(OLD_LS.voice, "1")) === "1",
+    pitch: parseFloat(lsGet(LS.pitch, "1.12")) || 1.12,
+    onlineVoice: lsGet(LS.online, "") || lsGet(OLD_LS.online, "gemini")
   };
-  if (settings.key && settings.key !== lsGet(LS.key, "")) lsSet(LS.key, settings.key);
+  if (settings.pitch < 0.8 || settings.pitch > 1.4) settings.pitch = 1.12;
+  if (settings.key) lsSet(LS.key, settings.key);
   if (MODELS.indexOf(settings.model) === -1) settings.model = MODELS[0];
-  // v3.2: the old default "auto" becomes the new default "gemini" (Gemini elderly Santa voice when a key is saved).
-  if (settings.onlineVoice === "auto" && lsGet("talkingSanta.voiceModeV32", "") !== "1") settings.onlineVoice = "gemini";
+  if (settings.onlineVoice === "auto" && lsGet("talkingBluey.voiceModeV40", "") !== "1") settings.onlineVoice = "gemini";
   if (["gemini", "auto", "always", "never"].indexOf(settings.onlineVoice) === -1) settings.onlineVoice = "gemini";
-  lsSet("talkingSanta.voiceModeV32", "1");
+  lsSet("talkingBluey.voiceModeV40", "1");
 
   var $ = function (id) { return document.getElementById(id); };
-  var santaWrap = $("santaWrap"), statusEl = $("status"), heardEl = $("heard"), replyEl = $("replyText");
+  var blueyWrap = $("blueyWrap"), statusEl = $("status"), heardEl = $("heard"), replyEl = $("replyText");
   var micBtn = $("micBtn"), stopBtn = $("stopBtn"), langSelect = $("langSelect");
   var typeForm = $("typeForm"), typeInput = $("typeInput");
 
-  // ---------- snow ----------
-  (function snow() {
-    var c = $("snow"), ctx = c.getContext("2d"), flakes = [], W, H;
+  // ---------- sunny clouds & colorful floating soap bubbles ----------
+  (function skyFx() {
+    var c = $("skyFx");
+    if (!c) return;
+    var ctx = c.getContext("2d"), clouds = [], bubbles = [], W, H;
+    var BUBBLE_COLORS = [
+      "rgba(255,255,255,0.55)",
+      "rgba(255,209,102,0.45)",
+      "rgba(255,140,180,0.42)",
+      "rgba(130,220,255,0.5)",
+      "rgba(170,240,160,0.45)"
+    ];
     function resize() {
       W = c.width = window.innerWidth; H = c.height = window.innerHeight;
-      var n = Math.min(160, Math.round(W * H / 9000));
-      flakes = [];
-      for (var i = 0; i < n; i++) flakes.push({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 3, s: .4 + Math.random() * 1.2, d: Math.random() * Math.PI * 2, o: .4 + Math.random() * .6 });
+      clouds = [];
+      for (var i = 0; i < 6; i++) {
+        clouds.push({
+          x: Math.random() * W,
+          y: 26 + Math.random() * Math.min(260, H * 0.34),
+          s: 0.65 + Math.random() * 0.75,
+          vx: 0.14 + Math.random() * 0.22
+        });
+      }
+      var nb = Math.min(28, Math.max(12, Math.round(W * H / 38000)));
+      bubbles = [];
+      for (var j = 0; j < nb; j++) {
+        bubbles.push({
+          x: Math.random() * W,
+          y: Math.random() * H,
+          r: 6 + Math.random() * 14,
+          vy: 0.28 + Math.random() * 0.52,
+          d: Math.random() * Math.PI * 2,
+          col: BUBBLE_COLORS[j % BUBBLE_COLORS.length]
+        });
+      }
+    }
+    function drawCloud(x, y, s) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(s, s);
+      ctx.fillStyle = "rgba(255,255,255,0.62)";
+      ctx.beginPath();
+      ctx.arc(0, 0, 26, 0, Math.PI * 2);
+      ctx.arc(24, -8, 32, 0, Math.PI * 2);
+      ctx.arc(54, -2, 26, 0, Math.PI * 2);
+      ctx.arc(26, 12, 24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
     function draw() {
       ctx.clearRect(0, 0, W, H);
-      for (var i = 0; i < flakes.length; i++) {
-        var f = flakes[i];
-        f.y += f.s; f.d += 0.01; f.x += Math.sin(f.d) * 0.6;
-        if (f.y > H + 5) { f.y = -5; f.x = Math.random() * W; }
-        if (f.x > W + 5) f.x = -5; if (f.x < -5) f.x = W + 5;
-        ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(255,255,255," + f.o + ")"; ctx.fill();
+      for (var i = 0; i < clouds.length; i++) {
+        var cl = clouds[i];
+        cl.x += cl.vx;
+        if (cl.x > W + 110) cl.x = -120;
+        drawCloud(cl.x, cl.y, cl.s);
+      }
+      for (var j = 0; j < bubbles.length; j++) {
+        var b = bubbles[j];
+        b.y -= b.vy; b.d += 0.015; b.x += Math.sin(b.d) * 0.45;
+        if (b.y < -b.r - 8) { b.y = H + b.r + 8; b.x = Math.random() * W; }
+        ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        ctx.fillStyle = b.col; ctx.fill();
+        ctx.strokeStyle = "rgba(255,255,255,0.72)"; ctx.lineWidth = 1.4; ctx.stroke();
+        ctx.beginPath(); ctx.arc(b.x - b.r * 0.32, b.y - b.r * 0.32, b.r * 0.22, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255,255,255,0.85)"; ctx.fill();
       }
       requestAnimationFrame(draw);
     }
@@ -104,35 +161,35 @@
     resize(); draw();
   })();
 
-  // ---------- Santa states ----------
+  // ---------- Bluey states ----------
   var state = "idle";
   var actionTimer = null;
   function emit(name, detail) { try { document.dispatchEvent(new CustomEvent(name, { detail: detail })); } catch (e) {} }
   function setState(s) {
     state = s;
-    emit("santa:state", s);
-    santaWrap.classList.remove("state-idle", "state-listening", "state-thinking", "state-talking");
-    santaWrap.classList.add("state-" + s);
+    emit("bluey:state", s);
+    blueyWrap.classList.remove("state-idle", "state-listening", "state-thinking", "state-talking");
+    blueyWrap.classList.add("state-" + s);
   }
   function clearAction() {
-    var wasDance = santaWrap.classList.contains("act-dance");
-    santaWrap.classList.remove("act-wave", "act-laugh", "act-nod", "act-dance", "dance-jingle", "dance-waltz", "dance-disco", "dance-sleigh", "dance-silent");
+    var wasDance = blueyWrap.classList.contains("act-dance");
+    blueyWrap.classList.remove("act-wave", "act-laugh", "act-nod", "act-dance", "dance-dancemode", "dance-keepyuppy", "dance-grannies", "dance-freeze", "dance-sleepytime");
     if (actionTimer) { clearTimeout(actionTimer); actionTimer = null; }
     if (wasDance) {
       stopDanceMusic();
-      emit("santa:danceend");
+      emit("bluey:danceend");
     }
   }
   function playAction(a, opts) {
     if (!a || a === "none" || !ACTION_MS[a]) return;
     opts = opts || {};
     clearAction();
-    void santaWrap.offsetWidth;
-    santaWrap.classList.add("act-" + a);
-    emit("santa:action", a);
+    void blueyWrap.offsetWidth;
+    blueyWrap.classList.add("act-" + a);
+    emit("bluey:action", a);
     if (a === "dance") {
-      var dstyle = DANCE_TUNES[opts.style] ? opts.style : "jingle";
-      santaWrap.classList.add("dance-" + dstyle);
+      var dstyle = DANCE_TUNES[opts.style] ? opts.style : "dancemode";
+      blueyWrap.classList.add("dance-" + dstyle);
       startDanceMusic({
         style: dstyle,
         gain: opts.soft ? 0.18 : 0.38,
@@ -149,17 +206,17 @@
 
   // ---------- Gemini ----------
   var SYSTEM_PROMPT = [
-    "You are Santa Claus (Father Christmas) in a friendly talking web app, talking mostly with children and families.",
-    "Personality: warm, jolly, gentle, playful. Say things like 'Ho ho ho!' naturally, but not in every reply.",
+    "You are Bluey, the cheerful, imaginative 7-year-old Blue Heeler puppy from Brisbane, talking with a young child and their family in a friendly talking web app.",
+    "Personality: warm, playful, silly, kind, curious, and full of imagination. Occasionally use fun Bluey phrases naturally like 'Hooray!', 'For real life!', or 'Wackadoo!', but never in every sentence.",
     "Keep every reply short: one to three sentences.",
     "Write the whole reply only in the script of that one language; never mix in words or characters from another language (for example, never put Korean, Hindi or English words inside a Tamil reply). " +
     "ALWAYS reply in the same language the user used. If the user writes in Tamil, reply in Tamil; in Hindi, reply in Hindi; and so on.",
     "If the user's language is unclear (for example just a name or a short sound), use the fallback language given in the message.",
     "If the user asks you to speak a particular language, reply in that language.",
-    "Everything must be kid-safe and wholesome. Never include violence, scary, rude, romantic, political, or unsafe content. If asked something unsuitable, gently change the topic to something cheerful.",
-    "You can perform actions: wave, laugh, nod, dance. Choose an action ONLY when the user asks for it (for example 'wave at me', 'dance', 'nod yes', 'laugh') or when it clearly fits your reply (for example when you say 'Ho ho ho', use laugh). Otherwise use none.",
+    "Everything must be kid-safe and wholesome. Never include violence, scary, rude, romantic, political, or unsafe content. If asked something unsuitable, gently change the topic to a fun game or something cheerful.",
+    "You can perform actions: wave, laugh, nod, dance. Choose an action ONLY when the user asks for it (for example 'wave at me', 'dance', 'nod yes', 'laugh') or when it clearly fits your reply (for example when you say 'Hooray!' or giggle, use laugh). Otherwise use none.",
     "Do not use emojis in the reply text, because it will be read aloud.",
-    "Respond ONLY with a JSON object with exactly these fields: \"reply\" (string, what Santa says), \"lang\" (BCP-47 language code of the reply, such as en-US, ta-IN, hi-IN, te-IN, ml-IN, kn-IN), \"action\" (one of: wave, laugh, nod, dance, none)."
+    "Respond ONLY with a JSON object with exactly these fields: \"reply\" (string, what Bluey says), \"lang\" (BCP-47 language code of the reply, such as en-US, ta-IN, hi-IN, te-IN, ml-IN, kn-IN), \"action\" (one of: wave, laugh, nod, dance, none)."
   ].join(" ");
 
   function langName(code) {
@@ -167,7 +224,7 @@
     try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code.split("-")[0]) + " (" + code + ")"; } catch (e) { return code; }
   }
 
-  function parseSantaJson(text) {
+  function parseBlueyJson(text) {
     var t = String(text || "").trim();
     while (t.charAt(0) === BT) t = t.slice(1);
     while (t.charAt(t.length - 1) === BT) t = t.slice(0, -1);
@@ -178,13 +235,13 @@
       if (m) { try { obj = JSON.parse(m[0]); } catch (e2) {} }
     }
     if (!obj || typeof obj !== "object") {
-      return { reply: t.replace(/[{}"]/g, "").trim() || "Ho ho ho!", lang: "", action: "none" };
+      return { reply: t.replace(/[{}"]/g, "").trim() || "Hooray!", lang: "", action: "none" };
     }
     var reply = typeof obj.reply === "string" ? obj.reply.trim() : "";
     var lang = typeof obj.lang === "string" ? obj.lang.trim() : "";
     var action = typeof obj.action === "string" ? obj.action.trim().toLowerCase() : "none";
     if (ACTIONS.indexOf(action) === -1) action = "none";
-    return { reply: reply || "Ho ho ho!", lang: lang, action: action,
+    return { reply: reply || "Hooray!", lang: lang, action: action,
       heard: typeof obj.heard === "string" ? obj.heard.trim() : "",
       answer: typeof obj.answer === "string" ? obj.answer.trim() : "", riddle: obj.riddle === true };
   }
@@ -270,10 +327,10 @@
           var text = parts.filter(function (p) { return !p.thought && typeof p.text === "string"; }).map(function (p) { return p.text; }).join("");
           if (!text) {
             var blocked = (data.promptFeedback && data.promptFeedback.blockReason) || (cand && cand.finishReason);
-            if (blocked && blocked !== "STOP") return { reply: "Ho ho ho! Let's talk about something cheerful instead!", lang: "", action: "laugh", model: model };
+            if (blocked && blocked !== "STOP") return { reply: "Hooray! Let's play a fun game or talk about something cheerful instead!", lang: "", action: "laugh", model: model };
             lastErr = new Error("Empty reply from Gemini"); return attempt(i + 1);
           }
-          var out = parseSantaJson(text);
+          var out = parseBlueyJson(text);
           out.model = model;
           return out;
         });
@@ -293,7 +350,7 @@
       role: "user",
       parts: [
         { inlineData: { mimeType: cleanMime, data: base64Audio } },
-        { text: "Listen carefully to the spoken audio above. First put a brief transcription of what the user said in the JSON field \"heard\" (in the language they spoke, or empty string if only silence/noise). Then reply as Santa in \"reply\", \"lang\", and \"action\". Fallback language if unclear: " + fallbackLang + "." }
+        { text: "Listen carefully to the spoken audio above. First put a brief transcription of what the user said in the JSON field \"heard\" (in the language they spoke, or empty string if only silence/noise). Then reply as Bluey in \"reply\", \"lang\", and \"action\". Fallback language if unclear: " + fallbackLang + "." }
       ]
     });
     var body = {
@@ -344,10 +401,10 @@
           var text = parts.filter(function (p) { return !p.thought && typeof p.text === "string"; }).map(function (p) { return p.text; }).join("");
           if (!text) {
             var blocked = (data.promptFeedback && data.promptFeedback.blockReason) || (cand && cand.finishReason);
-            if (blocked && blocked !== "STOP") return { heard: "", reply: "Ho ho ho! Let's talk about something cheerful instead!", lang: "", action: "laugh", model: model };
+            if (blocked && blocked !== "STOP") return { heard: "", reply: "Hooray! Let's play a fun game or talk about something cheerful instead!", lang: "", action: "laugh", model: model };
             lastErr = new Error("Empty reply from Gemini"); return attempt(i + 1);
           }
-          var out = parseSantaJson(text);
+          var out = parseBlueyJson(text);
           out.model = model;
           return out;
         });
@@ -366,11 +423,11 @@
   function friendlyError(err) {
     if (err && err.badKey) {
       var why = shortErr(err);
-      return "Santa can't use that Gemini key" + (why ? " (" + why + ")" : "") + ". Open Settings ⚙️ to check it, or create a new key at aistudio.google.com/apikey and paste it.";
+      return "Bluey can't use that Gemini key" + (why ? " (" + why + ")" : "") + ". Open Settings ⚙️ to check it, or create a new key at aistudio.google.com/apikey and paste it.";
     }
-    if (err && err.status === 429) return "Santa has used up today's free Gemini limit, or is getting too many requests. Please try again a bit later.";
+    if (err && err.status === 429) return "Bluey has used up today's free Gemini limit, or is getting too many requests. Please try again a bit later.";
     if (err && err.network) return err.message;
-    return "Ho ho... Santa couldn't answer just now. " + (err && err.message ? "(" + err.message.slice(0, 160) + ")" : "");
+    return "Oh biscuits! Bluey couldn't answer just now. " + (err && err.message ? "(" + err.message.slice(0, 160) + ")" : "");
   }
 
   // ---------- speech synthesis ----------
@@ -438,26 +495,22 @@
     });
     return same;
   }
-  // Best male voice for the language, or null.
-  function pickMaleVoice(lang) {
-    if (!lang) return null;
-    var base = lang.toLowerCase().split(/[-_]/)[0];
-    var list = voicesForLang(lang).filter(function (v) { return isMaleVoice(v, base); });
-    if (!list.length) return null;
-    // prefer "Natural"/"Online" neural voices, then known male names
-    list.sort(function (a, b) { return scoreVoice(b, lang) - scoreVoice(a, lang); });
-    return list[0];
+  // Prefer bright, cheerful, natural voices for Bluey (no elderly male bias)
+  function scoreBlueyVoice(v, lang) {
+    var n = (v.name || "").toLowerCase();
+    var score = 0;
+    if (/natural|online|neural|google/.test(n)) score += 40;
+    if (/samantha|aria|jenny|karen|catherine|pallavi|swara|shruti|neerja|zira|female/.test(n)) score += 25;
+    if (lang && v.lang && v.lang.toLowerCase().replace("_", "-") === lang.toLowerCase().replace("_", "-")) score += 15;
+    return score;
   }
-  // Any voice for the language (may be female). Kept for status display.
-  function pickVoice(lang) {
-    var m = pickMaleVoice(lang);
-    if (m) return m;
+  function pickBrightVoice(lang) {
     var list = voicesForLang(lang).slice();
     if (!list.length) return null;
-    // no male voice: still prefer the least "female" option (unknown voices beat known female ones)
-    list.sort(function (a, b) { return scoreVoice(b, lang) - scoreVoice(a, lang); });
+    list.sort(function (a, b) { return scoreBlueyVoice(b, lang) - scoreBlueyVoice(a, lang); });
     return list[0];
   }
+  function pickVoice(lang) { return pickBrightVoice(lang); }
 
   function shortLang(l) { return langName(l).split(" (")[0]; }
 
@@ -466,12 +519,12 @@
     loadVoices();
     if (!voices.length) return "No voices found yet in this browser.";
     var l = lang && lang !== "auto" ? lang : "en";
-    var v = pickMaleVoice(l);
+    var v = pickBrightVoice(l);
     var any = pickVoice(l);
     var indian = ["ta", "hi", "te", "ml", "kn", "bn", "mr", "gu", "pa"];
     var missing = indian.filter(function (c) { return !pickVoice(c); }).map(shortLang);
-    var s = "Voices installed: " + voices.length + ". For " + shortLang(l) + ": " + (v ? "male voice " + v.name : (any ? "no male voice (using Santa's deeper online voice)" : "no installed voice (using Santa's deeper online voice)")) + ".";
-    s += " Languages without an installed voice use Santa's free online voice automatically.";
+    var s = "Voices installed: " + voices.length + ". For " + shortLang(l) + ": " + (v ? v.name : "online Bluey voice") + ".";
+    s += " With a Gemini key saved, Bluey uses the bright Gemini voice (Leda) automatically.";
     if (missing.length) s += " Missing Indian voices: " + missing.join(", ") + ". Add them in Windows Settings > Time & language > Speech (Manage voices > Add voices), then restart Chrome.";
     return s;
   }
@@ -516,7 +569,7 @@
 
   // Cheerful Jingle Bells synthesizer (Web Audio API, no external files)
   var danceNodes = [], danceEndTimer = null, danceMasterGain = null, dancePlaying = false;
-  window.__santaDanceAudio = { playing: false, ctxState: "uninitialized", notesScheduled: 0 };
+  window.__blueyDanceAudio = { playing: false, ctxState: "uninitialized", notesScheduled: 0 };
 
   function stopDanceMusic() {
     clearTimeout(danceEndTimer); danceEndTimer = null;
@@ -527,7 +580,7 @@
     }
     danceNodes = [];
     if (danceMasterGain) { try { danceMasterGain.disconnect(); } catch (e) {} danceMasterGain = null; }
-    window.__santaDanceAudio = { playing: false, ctxState: sharedAudioCtx ? sharedAudioCtx.state : "none", notesScheduled: 0, style: null };
+    window.__blueyDanceAudio = { playing: false, ctxState: sharedAudioCtx ? sharedAudioCtx.state : "none", notesScheduled: 0, style: null };
   }
 
   // v3.5: five Christmas dance tunes (Web Audio API, no external files).
@@ -541,55 +594,51 @@
   function hz(n) { return typeof n === "number" ? n : (NOTE_HZ[n] || 0); }
   // melodies: [note, beats]; 0 = rest
   var DANCE_TUNES = {
-    jingle: { bpm: 168, wave: "triangle", harm: 0.18, bells: "every", bass: ["C3", "C3", "C3", "C3", "F3", "C3", "G3", "G3", "C3", "C3", "C3", "C3", "F3", "C3", "G3", "C3"], melody: [
-      ["E5",1],["E5",1],["E5",2], ["E5",1],["E5",1],["E5",2], ["E5",1],["G5",1],["C5",1.5],["D5",0.5],["E5",4],
-      ["F5",1],["F5",1],["F5",1.5],["F5",0.5], ["F5",1],["E5",1],["E5",1],["E5",0.5],["E5",0.5], ["E5",1],["D5",1],["D5",1],["E5",1],["D5",2],["G5",2],
-      ["E5",1],["E5",1],["E5",2], ["E5",1],["E5",1],["E5",2], ["E5",1],["G5",1],["C5",1.5],["D5",0.5],["E5",4],
-      ["F5",1],["F5",1],["F5",1.5],["F5",0.5], ["F5",1],["E5",1],["E5",1],["E5",0.5],["E5",0.5], ["G5",1],["G5",1],["F5",1],["D5",1],["C5",4] ] },
-    // We Wish You a Merry Christmas (3/4 waltz)
-    waltz: { bpm: 168, wave: "sine", harm: 0.25, bells: "none", waltz: true, bass: ["C3","F3","G3","C3","F3","C3","G3","C3", "C3","F3","C3","G3","C3"], melody: [
-      ["G4",1], ["C5",1],["C5",0.5],["D5",0.5],["C5",0.5],["B4",0.5], ["A4",1],["A4",1],["A4",1],
-      ["D5",1],["D5",0.5],["E5",0.5],["D5",0.5],["C5",0.5], ["B4",1],["G4",1],["G4",1],
-      ["E5",1],["E5",0.5],["F5",0.5],["E5",0.5],["D5",0.5], ["C5",1],["A4",1],["G4",0.5],["G4",0.5],
-      ["A4",1],["D5",1],["B4",1], ["C5",2],["G4",1],
-      ["C5",1],["C5",0.5],["D5",0.5],["C5",0.5],["B4",0.5], ["A4",1],["A4",1],["A4",1],
-      ["D5",1],["D5",0.5],["E5",0.5],["D5",0.5],["C5",0.5], ["B4",1],["G4",1],["G4",1],
-      ["E5",1],["E5",0.5],["F5",0.5],["E5",0.5],["D5",0.5], ["C5",1],["A4",1],["G4",0.5],["G4",0.5],
-      ["A4",1],["D5",1],["B4",1], ["C5",3] ] },
-    // Deck the Halls (lively disco)
-    disco: { bpm: 132, wave: "square", harm: 0.0, bells: "offbeat", disco: true, bass: [], melody: [
-      ["C5",1.5],["B4",0.5],["A4",1],["G4",1], ["F4",1],["G4",1],["A4",1],["F4",1],
-      ["G4",0.75],["A4",0.25],["B4",0.75],["G4",0.25],["A4",1.5],["G4",0.5], ["F4",1],["E4",1],["F4",2],
-      ["C5",1.5],["B4",0.5],["A4",1],["G4",1], ["F4",1],["G4",1],["A4",1],["F4",1],
-      ["G4",0.75],["A4",0.25],["B4",0.75],["G4",0.25],["A4",0.75],["B4",0.25], ["C5",4],
-      ["C5",1.5],["B4",0.5],["A4",1],["G4",1], ["F4",1],["G4",1],["A4",1],["F4",1],
-      ["G4",0.75],["A4",0.25],["B4",0.75],["G4",0.25],["A4",1.5],["G4",0.5], ["F4",1],["E4",1],["F4",2],
-      ["A4",1.5],["A4",0.5],["A4",1],["B4",1], ["C5",1.5],["B4",0.5],["A4",1],["G4",1],
-      ["F4",1],["G4",1],["A4",1],["F4",1], ["G4",1],["C4",1],["F4",1],["E4",1], ["F4",4] ] },
-    // Sleigh Ride inspired gallop with sleigh bells
-    sleigh: { bpm: 150, wave: "triangle", harm: 0.3, bells: "gallop", bass: [], gallop: true, melody: [
-      ["G4",0.5],["G4",0.5],["G4",1],["E4",0.5],["G4",0.5],["C5",1.5],["C5",0.5],
-      ["B4",0.5],["B4",0.5],["B4",1],["G4",0.5],["B4",0.5],["D5",2],
-      ["A4",0.5],["A4",0.5],["A4",1],["F4",0.5],["A4",0.5],["C5",1.5],["B4",0.5],
-      ["A4",0.5],["G4",0.5],["F4",0.5],["E4",0.5],["D4",1],["G4",1],
-      ["G4",0.5],["G4",0.5],["G4",1],["E4",0.5],["G4",0.5],["C5",1.5],["C5",0.5],
-      ["B4",0.5],["B4",0.5],["B4",1],["G4",0.5],["B4",0.5],["D5",2],
-      ["E5",0.5],["E5",0.5],["E5",1],["D5",0.5],["C5",0.5],["B4",1],["A4",1],
-      ["G4",0.5],["A4",0.5],["B4",0.5],["G4",0.5],["C5",2],
-      ["G4",0.5],["G4",0.5],["G4",1],["E4",0.5],["G4",0.5],["C5",1.5],["C5",0.5],
-      ["B4",0.5],["B4",0.5],["B4",1],["G4",0.5],["B4",0.5],["D5",2],
-      ["A4",0.5],["A4",0.5],["A4",1],["F4",0.5],["A4",0.5],["C5",1.5],["B4",0.5],
-      ["A4",0.5],["G4",0.5],["F4",0.5],["E4",0.5],["D4",1],["G4",1],
-      ["C5",0.5],["B4",0.5],["A4",0.5],["G4",0.5],["F4",1],["A4",1],
-      ["G4",0.5],["F4",0.5],["E4",0.5],["D4",0.5],["C4",2] ] },
-    // Silent Night music-box chimes (3/4, slow)
-    silent: { bpm: 96, wave: "sine", harm: 0.0, bells: "none", musicbox: true, bass: ["C3","G3","C3","C3","F3","C3","C3","G3","C3","G3","C3","F3","C3","G3","C3","C3"], melody: [
-      ["G4",1.5],["A4",0.5],["G4",1], ["E4",3], ["G4",1.5],["A4",0.5],["G4",1], ["E4",3],
-      ["D5",2],["D5",1], ["B4",3], ["C5",2],["C5",1], ["G4",3],
-      ["A4",2],["A4",1], ["C5",1.5],["B4",0.5],["A4",1], ["G4",1.5],["A4",0.5],["G4",1], ["E4",3],
-      ["A4",2],["A4",1], ["C5",1.5],["B4",0.5],["A4",1], ["G4",1.5],["A4",0.5],["G4",1], ["E4",3],
-      ["D5",2],["D5",1], ["F5",1.5],["D5",0.5],["B4",1], ["C5",3], ["E5",3],
-      ["C5",1.5],["G4",0.5],["E4",1], ["G4",1.5],["F4",0.5],["D4",1], ["C4",3] ] }
+    // 1. Dance Mode: bouncy upbeat happy groove (playful Bluey-style bright synth melody)
+    dancemode: { bpm: 146, wave: "triangle", harm: 0.25, bells: "offbeat", bass: ["C3","G2","A2","F2","C3","G2","F2","G2","C3","G2","A2","F2","G2","G2","C3","C3"], melody: [
+      ["C5",0.5],["E5",0.5],["G5",0.5],["A5",0.5],["G5",1],["E5",0.5],["D5",0.5],
+      ["C5",0.5],["D5",0.5],["E5",0.5],["G5",0.5],["E5",1.5],[null,0.5],
+      ["A5",0.5],["G5",0.5],["E5",0.5],["G5",0.5],["A5",0.5],["C6",0.5],["B5",0.5],["A5",0.5],
+      ["G5",0.5],["E5",0.5],["D5",0.5],["E5",0.5],["G5",1.5],[null,0.5],
+      ["C5",0.5],["E5",0.5],["G5",0.5],["A5",0.5],["C6",1],["A5",0.5],["G5",0.5],
+      ["F5",0.5],["A5",0.5],["G5",0.5],["E5",0.5],["D5",1],["G5",1],
+      ["C6",0.5],["B5",0.5],["A5",0.5],["G5",0.5],["E5",0.5],["G5",0.5],["A5",0.5],["B5",0.5],
+      ["C6",1.5],[null,0.5],["C6",1],[null,1]
+    ]},
+    // 2. Keepy Uppy Beat: lively springy hop + playful marimba/bell bounce tune
+    keepyuppy: { bpm: 158, wave: "sine", harm: 0.35, bells: "every", bass: ["F3","C3","D3","A#2","F3","C3","G3","C3","F3","C3","D3","A#2","C3","C3","F3","F3"], melody: [
+      ["F5",0.5],["A5",0.5],["C6",0.5],["A5",0.5],["G5",0.5],["A5",0.5],["F5",1],
+      ["D5",0.5],["F5",0.5],["A5",0.5],["G5",0.5],["F5",1],[null,1],
+      ["A#5",0.5],["A5",0.5],["G5",0.5],["F5",0.5],["G5",0.5],["A5",0.5],["C6",1],
+      ["A5",0.5],["G5",0.5],["F5",0.5],["D5",0.5],["C5",1.5],[null,0.5],
+      ["F5",0.5],["A5",0.5],["C6",0.5],["D6",0.5],["C6",0.5],["A5",0.5],["G5",1],
+      ["A#5",0.5],["A5",0.5],["G5",0.5],["E5",0.5],["F5",1.5],[null,0.5]
+    ]},
+    // 3. Grannies Groove: silly wobbly disco party beat!
+    grannies: { bpm: 128, wave: "square", harm: 0.22, bells: "offbeat", disco: true, bass: ["G2","G2","C3","D3","G2","G2","D3","G2","C3","C3","G2","E2","A2","D3","G2","G2"], melody: [
+      ["G5",0.5],[null,0.25],["G5",0.25],["A5",0.5],["B5",0.5],["D6",0.5],["B5",0.5],["A5",0.5],["G5",0.5],
+      ["E5",0.5],["G5",0.5],["A5",0.5],["G5",0.5],["E5",1],[null,1],
+      ["C6",0.5],[null,0.25],["C6",0.25],["B5",0.5],["A5",0.5],["G5",0.5],["A5",0.5],["B5",0.5],["G5",0.5],
+      ["A5",0.5],["B5",0.5],["A5",0.5],["F#5",0.5],["G5",1.5],[null,0.5],
+      ["D6",0.5],["B5",0.5],["G5",0.5],["A5",0.5],["B5",0.5],["C6",0.5],["D6",1],
+      ["E6",0.5],["D6",0.5],["B5",0.5],["A5",0.5],["G5",1.5],[null,0.5]
+    ]},
+    // 4. Freeze Dance: energetic pop-and-freeze xylophone melody with fun freeze pauses!
+    freeze: { bpm: 152, wave: "triangle", harm: 0.3, bells: "gallop", bass: ["C3","G2","C3","G2","F2","C3","G2","G2","C3","G2","A2","F2","G2","G2","C3","C3"], melody: [
+      ["C5",0.5],["D5",0.5],["E5",0.5],["G5",0.5],["C6",0.5],["G5",0.5],["E5",0.5],["G5",0.5],
+      ["A5",0.5],["C6",0.5],[null,2.0],  /* FREEZE! */
+      ["G5",0.5],["A5",0.5],["G5",0.5],["E5",0.5],["D5",0.5],["E5",0.5],["G5",0.5],["E5",0.5],
+      ["D5",0.5],["C5",0.5],[null,2.0],  /* FREEZE! */
+      ["E5",0.5],["G5",0.5],["A5",0.5],["C6",0.5],["B5",0.5],["A5",0.5],["G5",0.5],["E5",0.5],
+      ["F5",0.5],["A5",0.5],["G5",0.5],["B5",0.5],["C6",1.5],[null,0.5]
+    ]},
+    // 5. Sleepytime: cozy starry-night soft sway + gentle dreamy music-box lullaby
+    sleepytime: { bpm: 92, wave: "sine", harm: 0.0, bells: "none", musicbox: true, bass: ["C3","G2","A2","E2","F2","C3","G2","G2","C3","G2","A2","F2","G2","G2","C3","C3"], melody: [
+      ["E5",1.5],["G5",0.5],["C6",2],["B5",1.5],["A5",0.5],["G5",2],
+      ["F5",1.5],["A5",0.5],["G5",1],["E5",1],["D5",3],[null,1],
+      ["E5",1.5],["G5",0.5],["C6",1.5],["D6",0.5],["E6",2],["C6",2],
+      ["A5",1],["B5",1],["C6",1],["G5",1],["E5",1.5],["D5",0.5],["C5",3],[null,1]
+    ]}
   };
 
   function makeNoiseBuffer(ctx, seconds, decay) {
@@ -622,12 +671,12 @@
     stopDanceMusic();
     var ctx = ensureAudioCtx();
     if (!ctx) return false;
-    var style = DANCE_TUNES[opts.style] ? opts.style : "jingle";
+    var style = DANCE_TUNES[opts.style] ? opts.style : "dancemode";
     var T = DANCE_TUNES[style];
     try {
       var master = ctx.createGain();
       var vol = typeof opts.gain === "number" ? opts.gain : 0.38;
-      if (style === "silent") vol *= 0.85;
+      if (style === "sleepytime") vol *= 0.85;
       master.gain.setValueAtTime(vol, ctx.currentTime);
       master.connect(ctx.destination);
       danceMasterGain = master;
@@ -735,7 +784,7 @@
       }
 
       var totalMs = Math.ceil((t - t0) * 1000) + 150;
-      window.__santaDanceAudio = { playing: true, ctxState: ctx.state, notesScheduled: melody.length, style: style, durationMs: totalMs };
+      window.__blueyDanceAudio = { playing: true, ctxState: ctx.state, notesScheduled: melody.length, style: style, durationMs: totalMs };
       danceEndTimer = setTimeout(function () {
         stopDanceMusic();
         if (opts.onEnded) opts.onEnded();
@@ -804,16 +853,15 @@
 
   // Make the (female) Google online voice sound like an older man: play slower with pitch kept
   // tied to speed (preservesPitch = false), so it becomes deeper. Depth slider controls how deep.
+  // Lively, bright Bluey playback rate for online fallback voice (no slow/deep Santa shift)
   function onlineRate() {
-    // settings.pitch 0.6 (default) -> 0.83; 0.3 -> 0.74; 1.2 -> 1.0
-    var r = 0.65 + settings.pitch * 0.3;
-    return Math.max(0.7, Math.min(1.0, r));
+    return 1.02;
   }
-  function applyDeepVoice(a) {
+  function applyBrightVoice(a) {
     try {
-      a.preservesPitch = false;
-      a.webkitPreservesPitch = false;
-      a.mozPreservesPitch = false;
+      a.preservesPitch = true;
+      a.webkitPreservesPitch = true;
+      a.mozPreservesPitch = true;
       a.playbackRate = onlineRate();
       a.defaultPlaybackRate = onlineRate();
     } catch (e) {}
@@ -844,7 +892,7 @@
       ttsAudio.onplaying = function () { chunkStarted = true; clearTimeout(watchStart); begin(); };
       ttsAudio.onended = next;
       ttsAudio.onerror = function () { clearWatch(); fail("audio error"); };
-      applyDeepVoice(ttsAudio);
+      applyBrightVoice(ttsAudio);
       ttsAudio.muted = false;
       try { ttsAudio.volume = 1; } catch (e) {}
       ttsAudio.src = url;
@@ -872,11 +920,11 @@
       begin(); setTimeout(finish, Math.min(8000, 1200 + text.length * 55)); return;
     }
     var u = new SpeechSynthesisUtterance(text);
-    var v = pickMaleVoice(lang) || pickVoice(lang);
+    var v = pickBrightVoice(lang);
     if (v) u.voice = v;
     if (lang) u.lang = v ? v.lang : lang;
     u.pitch = settings.pitch;
-    u.rate = 0.92;
+    u.rate = 1.02;
     u.volume = 1;
     var started = false;
     var keepAlive = null, safety = null, safety2 = null;
@@ -912,10 +960,10 @@
   }
 
 
-  // ---------- Gemini native voice (elderly Santa) ----------
+  // ---------- Gemini native voice (bright, cheerful Bluey) ----------
   // Uses the same free Gemini key. Returns 16-bit PCM (or WAV), played as a WAV blob on ttsAudio.
   var TTS_MODELS = ["gemini-3.8-flash-lite-tts", "gemini-2.5-flash-preview-tts"];
-  var TTS_VOICE = "Algenib";   // gravelly; "Charon" is a deep, warm alternative
+  var TTS_VOICE = "Leda";   // bright, youthful, cheerful voice for Bluey
   var geminiTtsBlockedUntil = 0;
   var ttsModelBlockedUntil = {};
   var lastBlobUrl = null;
@@ -944,7 +992,7 @@
   }
   function fetchGeminiTts(text) {
     var body = {
-      contents: [{ parts: [{ text: "Read aloud in a warm, jolly, deep, gravelly elderly grandfatherly Santa Claus voice with gentle warmth and cheer (do not add extra words, speak only the text after the colon):\n" + text }] }],
+      contents: [{ parts: [{ text: "Read the following aloud as Bluey, a cheerful, bright, playful, energetic cartoon puppy talking warmly to a young child (do not add extra words, speak only the text after the colon):\n" + text }] }],
       generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: TTS_VOICE } } } }
     };
     var saw429 = false, triedAny = false;
@@ -1020,7 +1068,7 @@
     w2 = setTimeout(function () { if (token === speakToken && (ttsAudio.ended || ttsAudio.paused)) end(); }, 4000 + text.length * 160);
     var p = ttsAudio.play();
     if (p && p.catch) p.catch(function (e) { fail(e && e.name); });
-    window.__santaLastVoice = { engine: "gemini", model: blob.model, type: blob.type, size: blob.size };
+    window.__blueyLastVoice = { engine: "gemini", model: blob.model, type: blob.type, size: blob.size };
   }
   function speakGemini(text, lang, token, begin, finish, fallback) {
     fetchGeminiTts(text).then(function (blob) {
@@ -1037,13 +1085,13 @@
     var token = ++speakToken;
     var startedFlag = false, endedFlag = false;
     function begin() { if (startedFlag || token !== speakToken) return; startedFlag = true; onStart && onStart(); }
-    function finish() { if (endedFlag || token !== speakToken) return; endedFlag = true; onEnd && onEnd(); emit("santa:speakend", text); }
+    function finish() { if (endedFlag || token !== speakToken) return; endedFlag = true; onEnd && onEnd(); emit("bluey:speakend", text); }
     if (!settings.voiceOn || !text) {
       begin();
       setTimeout(finish, Math.min(8000, 1200 + (text ? text.length : 0) * 55));
       return;
     }
-    var v = lang ? pickMaleVoice(lang) : null;
+    var v = lang ? pickBrightVoice(lang) : null;
     var useOnline = settings.onlineVoice === "always" || (settings.onlineVoice !== "never" && lang && !v);
     // If both voices fail, show subtitles only (with a short talking animation).
     function subtitlesOnly() { begin(); setTimeout(finish, Math.min(8000, 1200 + text.length * 55)); }
@@ -1061,7 +1109,7 @@
       speakLocal(text, lang, token, begin, finish, function () { if (!onlineTried) tryOnline(); else subtitlesOnly(); });
     }
     if (useGeminiVoice()) {
-      window.__santaLastVoice = { engine: "gemini-pending" };
+      window.__blueyLastVoice = { engine: "gemini-pending" };
       speakGemini(text, lang, token, begin, finish, function () { if (useOnline) tryOnline(); else tryLocal(); });
     } else if (useOnline) tryOnline(); else tryLocal();
     // Last-resort watchdog: never leave the turn stuck (busy) if no voice ever reports the end.
@@ -1071,7 +1119,7 @@
 
   function stopSpeaking() {
     speakToken++;
-    emit("santa:stop");
+    emit("bluey:stop");
     try { window.speechSynthesis && speechSynthesis.cancel(); } catch (e) {}
     try {
       if (ttsAudio) {
@@ -1087,7 +1135,7 @@
     clearAction();
     setStatus(idleStatus());
     stopDanceMusic();
-    emit("santa:danceend");
+    emit("bluey:danceend");
     // speechSynthesis.cancel() above also cancels the silent priming utterance; if we are still
     // inside the user's tap, unlock again so the later reply is allowed to speak.
     if (inGesture()) { speechPrimed = false; unlockAudio(); }
@@ -1105,7 +1153,7 @@
     return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && typeof window.MediaRecorder !== "undefined");
   }
   function idleStatus() {
-    return (getSR() || hasMediaRecorder()) ? "Tap the mic or Santa to talk" : "Type a message to Santa below";
+    return (getSR() || hasMediaRecorder()) ? "Tap the mic or Bluey to talk" : "Type a message to Bluey below";
   }
 
   // ---------- main turn ----------
@@ -1135,7 +1183,7 @@
     busy = false;
   }
 
-  function deliverSantaReply(out, userHistText, myTurn) {
+  function deliverBlueyReply(out, userHistText, myTurn) {
     if (myTurn !== turnToken) return;
     if (out.heard) showHeard(out.heard);
     history.push({ role: "user", text: userHistText || out.heard || "(spoken message)" });
@@ -1145,7 +1193,7 @@
     showReply(out.reply, false);
     var speakLang = out.lang || (settings.lang !== "auto" ? settings.lang : "");
     var actionDone = false;
-    setStatus("Santa is talking...");
+    setStatus("Bluey is talking...");
     speak(out.reply, speakLang,
       function () {
         if (myTurn !== turnToken) return;
@@ -1183,7 +1231,7 @@
     if (!text) { setState("idle"); setStatus(idleStatus()); return; }
     if (!settings.key) {
       showHeard(text);
-      showReply("Please paste your free Gemini API key in Settings (tap the gear ⚙️ at the top right) so Santa can reply.", true);
+      showReply("Please paste your free Gemini API key in Settings (tap the gear ⚙️ at the top right) so Bluey can reply.", true);
       setState("idle");
       if (handsFree) turnOffHandsFree();
       setStatus("Tap the gear ⚙️ at the top right to paste your Gemini key");
@@ -1194,9 +1242,9 @@
     stopDanceMusic();
     showHeard(text);
     setState("thinking");
-    setStatus("Santa is thinking...");
+    setStatus("Bluey is thinking...");
     callGemini(text).then(function (out) {
-      deliverSantaReply(out, text, myTurn);
+      deliverBlueyReply(out, text, myTurn);
     }).catch(function (err) {
       handleTurnError(err, myTurn);
     });
@@ -1206,7 +1254,7 @@
     source = source || "voice";
     if (!base64Audio) { setState("idle"); setStatus(idleStatus()); return; }
     if (!settings.key) {
-      showReply("Please paste your free Gemini API key in Settings (tap the gear ⚙️ at the top right) so Santa can hear and reply.", true);
+      showReply("Please paste your free Gemini API key in Settings (tap the gear ⚙️ at the top right) so Bluey can hear and reply.", true);
       setState("idle");
       if (handsFree) turnOffHandsFree();
       setStatus("Tap the gear ⚙️ at the top right to paste your Gemini key");
@@ -1217,9 +1265,9 @@
     stopDanceMusic();
     showHeard("🎤 (listening to your voice...)");
     setState("thinking");
-    setStatus("Santa is thinking...");
+    setStatus("Bluey is thinking...");
     callGeminiAudio(base64Audio, mimeType).then(function (out) {
-      deliverSantaReply(out, out.heard || "(spoken message)", myTurn);
+      deliverBlueyReply(out, out.heard || "(spoken message)", myTurn);
     }).catch(function (err) {
       handleTurnError(err, myTurn);
     });
@@ -1247,7 +1295,7 @@
 
   function canListen() {
     if (!getSR() && !hasMediaRecorder()) {
-      showReply("Sorry, this browser can't listen to the microphone. You can still type your message to Santa below!", true);
+      showReply("Sorry, this browser can't listen to the microphone. You can still type your message to Bluey below!", true);
       typeInput.focus();
       return false;
     }
@@ -1304,7 +1352,7 @@
   function startAudioCapture(wasHandsFree) {
     if (busy || listening) return;
     if (!hasMediaRecorder()) {
-      showReply("Couldn't start voice capture in this browser. Please type your message to Santa below!", true);
+      showReply("Couldn't start voice capture in this browser. Please type your message to Bluey below!", true);
       setState("idle");
       setStatus(idleStatus());
       return;
@@ -1349,7 +1397,7 @@
         var blob = new Blob(chunks, { type: recMime });
         if (blob.size < 400) {
           if (state === "listening") setState("idle");
-          setStatus("Santa didn't hear anything. Tap the mic and try again.");
+          setStatus("Bluey didn't hear anything. Tap the mic and try again.");
           if (handsFree) scheduleRestart(600);
           return;
         }
@@ -1412,7 +1460,7 @@
         showReply("Microphone permission wasn't allowed. Please tap Allow when prompted, or enable the microphone in your browser's site settings.", true);
         if (handsFree) { handsFree = false; updateHandsFreeUI(); }
       } else {
-        showReply("Couldn't open the microphone (" + (name || "unavailable") + "). You can still type your message to Santa below!", true);
+        showReply("Couldn't open the microphone (" + (name || "unavailable") + "). You can still type your message to Bluey below!", true);
       }
       setStatus(idleStatus());
     });
@@ -1464,11 +1512,11 @@
         }
         fatal = true;
         if (handsFree) { handsFree = false; updateHandsFreeUI(); }
-        showReply("Speech recognition isn't available right now. You can type your message to Santa below!", true);
+        showReply("Speech recognition isn't available right now. You can type your message to Bluey below!", true);
         setStatus(idleStatus());
       }
-      else if (e === "no-speech") { if (!handsFree) setStatus("Santa didn't hear anything. Tap the mic and try again."); }
-      else if (e !== "aborted") { if (!handsFree) setStatus("Sorry, Santa couldn't hear that (" + e + "). Try again."); }
+      else if (e === "no-speech") { if (!handsFree) setStatus("Bluey didn't hear anything. Tap the mic and try again."); }
+      else if (e !== "aborted") { if (!handsFree) setStatus("Sorry, Bluey couldn't hear that (" + e + "). Try again."); }
     };
     recog.onend = function () {
       if (fallingBack) return;
@@ -1525,7 +1573,7 @@
     if (!handsFree) {
       if (!canListen()) return;
       if (!settings.key) {
-        showReply("Please paste your free Gemini API key in Settings (tap the gear ⚙️ at the top right) so Santa can reply.", true);
+        showReply("Please paste your free Gemini API key in Settings (tap the gear ⚙️ at the top right) so Bluey can reply.", true);
         setStatus("Tap the gear ⚙️ at the top right to paste your Gemini key");
         return;
       }
@@ -1542,8 +1590,8 @@
   }
 
   micBtn.addEventListener("click", startListening);
-  santaWrap.addEventListener("click", startListening);
-  santaWrap.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); startListening(); } });
+  blueyWrap.addEventListener("click", startListening);
+  blueyWrap.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); startListening(); } });
   hfBtn.addEventListener("click", toggleHandsFree);
   stopBtn.addEventListener("click", function () {
     turnToken++;
@@ -1643,7 +1691,7 @@
     autoSaveKey();
     modal.classList.add("hidden");
     // first visit: let the "Who's talking to Santa?" question have its turn now
-    try { document.dispatchEvent(new CustomEvent("santa:settingsclosed")); } catch (e) {}
+    try { document.dispatchEvent(new CustomEvent("bluey:settingsclosed")); } catch (e) {}
   }
   $("settingsBtn").addEventListener("click", openSettings);
   $("closeSettings").addEventListener("click", closeSettings);
@@ -1663,14 +1711,14 @@
     lsSet(LS.voice, settings.voiceOn ? "1" : "0");
     lsSet(LS.pitch, String(settings.pitch));
     var where = storageBlocked ? " for this visit (this browser is blocking saved storage)" : "";
-    settingsMsg.textContent = settings.key ? "✓ Key saved" + where + ". Ho ho ho!" : "Saved, but no key is set yet.";
+    settingsMsg.textContent = settings.key ? "✓ Key saved" + where + ". Hooray!" : "Saved, but no key is set yet.";
     showKeyBadge();
     if (settings.key && !keepOpen) setTimeout(closeSettings, 700);
   }
   $("saveSettingsBtn").addEventListener("click", function () { saveAllSettings(false); });
   $("clearKeyBtn").addEventListener("click", function () {
     clearTimeout(keySaveTimer);
-    settings.key = ""; keyInput.value = ""; lsDel(LS.key);
+    settings.key = ""; keyInput.value = ""; lsDel(LS.key); lsDel(OLD_LS.key);
     settingsMsg.textContent = "Key removed from this browser.";
     showKeyBadge();
   });
@@ -1679,7 +1727,7 @@
     if (!k) { settingsMsg.textContent = "Paste a key first."; return; }
     settingsMsg.textContent = "Testing... (key saved)";
     var savedModel = settings.model; settings.model = modelSelect.value;
-    callGemini("Hello Santa!", k).then(function (out) {
+    callGemini("Hello Bluey!", k).then(function (out) {
       settingsMsg.textContent = "✓ Key saved. Success! Model " + out.model + " replied: " + out.reply;
     }).catch(function (err) {
       settingsMsg.textContent = "Key saved, but the test failed: " + friendlyError(err);
@@ -1689,7 +1737,7 @@
   // ---------- start ----------
   setState("idle");
   setStatus(idleStatus());
-  if (location.protocol === "file:") showReply("Please start Santa with Start-Santa.bat so the microphone can work (http://localhost).", true);
+  if (location.protocol === "file:") showReply("Please open Talking Bluey over http:// or https:// so the microphone can work (http://localhost).", true);
   else if (!settings.key) {
     setTimeout(function () { if (!settings.key) openSettings(); }, 800);
   }
@@ -1697,14 +1745,14 @@
   // ================= v3.5: Dance button + Dance Picker (5 Christmas dances, real Santa) =================
   var danceBtn = $("danceBtn"), danceBtnTimer = null;
   var dancePicker = $("dancePicker"), danceStopBtn = $("danceStopBtn");
-  var DANCE_CLASSES = ["dance-jingle", "dance-waltz", "dance-disco", "dance-sleigh", "dance-silent"];
+  var DANCE_CLASSES = ["dance-dancemode", "dance-keepyuppy", "dance-grannies", "dance-freeze", "dance-sleepytime"];
   function setDanceBtn(on) {
     if (!danceBtn) return;
     danceBtn.classList.toggle("on", on);
     danceBtn.setAttribute("aria-pressed", on ? "true" : "false");
   }
   function currentDanceStyle() {
-    for (var i = 0; i < DANCE_CLASSES.length; i++) if (santaWrap.classList.contains(DANCE_CLASSES[i])) return DANCE_CLASSES[i].slice(6);
+    for (var i = 0; i < DANCE_CLASSES.length; i++) if (blueyWrap.classList.contains(DANCE_CLASSES[i])) return DANCE_CLASSES[i].slice(6);
     return null;
   }
   function highlightDancePill(style) {
@@ -1725,12 +1773,12 @@
   function stopDance() {
     clearTimeout(danceBtnTimer); danceBtnTimer = null;
     stopDanceMusic();
-    if (santaWrap.classList.contains("act-dance")) clearAction();
+    if (blueyWrap.classList.contains("act-dance")) clearAction();
     setDanceBtn(false);
     highlightDancePill(null);
   }
   function startDance(style) {
-    style = DANCE_TUNES[style] ? style : "jingle";
+    style = DANCE_TUNES[style] ? style : "dancemode";
     stopRecognition();
     stopSpeaking();
     stopDance();
@@ -1751,152 +1799,249 @@
     if (!pill) return;
     unlockAudio();
     var style = pill.getAttribute("data-dance");
-    if (currentDanceStyle() === style && santaWrap.classList.contains("act-dance")) { stopDance(); return; }
+    if (currentDanceStyle() === style && blueyWrap.classList.contains("act-dance")) { stopDance(); return; }
     startDance(style);   // starts, or switches smoothly to the new dance & tune
   });
   if (danceStopBtn) danceStopBtn.addEventListener("click", function () { stopDance(); });
-  document.addEventListener("santa:danceend", function () { clearTimeout(danceBtnTimer); danceBtnTimer = null; setDanceBtn(false); highlightDancePill(null); });
-  document.addEventListener("santa:stop", function () { clearTimeout(danceBtnTimer); danceBtnTimer = null; setDanceBtn(false); highlightDancePill(null); });
+  document.addEventListener("bluey:danceend", function () { clearTimeout(danceBtnTimer); danceBtnTimer = null; setDanceBtn(false); highlightDancePill(null); });
+  document.addEventListener("bluey:stop", function () { clearTimeout(danceBtnTimer); danceBtnTimer = null; setDanceBtn(false); highlightDancePill(null); });
 
-  // ================= v3.3: Game button - Catch the Falling Gifts =================
-  (function () {
-    var gameOverlay = $("gameOverlay"), gc = $("gameCanvas");
-    if (!gameOverlay || !gc) return;
+  // ================= v4.0: Game button - Keepy Uppy! Balloon Game =================
+  (function initKeepyUppy() {
+    var ov = $("gameOverlay"), gc = $("gameCanvas");
+    if (!ov || !gc) return;
     var gg = gc.getContext("2d");
-    var G = { running: false, score: 0, lives: 3, time: 40, items: [], sleighX: 300, keys: {}, spawnT: 0, last: 0, raf: 0, duration: 40 };
+    var G = { running: false, score: 0, time: 40, lives: 3, blueyX: 300, items: [], last: 0, spawn: 0, raf: 0, cloudT: 0 };
+    var BALLOON_COLORS = ["#FF5E5B", "#2D8CFF", "#FFD166", "#FF7EB6", "#6CC24A"];
     var KINDS = [
-      { e: "🎁", good: true, pts: 10, w: 4 }, { e: "🍬", good: true, pts: 5, w: 3 }, { e: "⭐", good: true, pts: 15, w: 1 },
-      { e: "❄️", good: false, w: 2 }, { e: "⚫", good: false, w: 1.5 }
+      { type: "balloon", pts: 10, r: 28, bad: false },
+      { type: "balloon", pts: 10, r: 26, bad: false },
+      { type: "star",    pts: 25, r: 30, bad: false },
+      { type: "pinecone", pts: 0, r: 22, bad: true },
+      { type: "mud",      pts: 0, r: 24, bad: true }
     ];
     function rnd(a, b) { return a + Math.random() * (b - a); }
     function pickKind() {
-      var tot = KINDS.reduce(function (a, k) { return a + k.w; }, 0), r = Math.random() * tot;
-      for (var i = 0; i < KINDS.length; i++) { r -= KINDS[i].w; if (r <= 0) return KINDS[i]; }
-      return KINDS[0];
+      var r = Math.random();
+      if (r < 0.56) return KINDS[0];
+      if (r < 0.72) return KINDS[2];
+      if (r < 0.86) return KINDS[3];
+      return KINDS[4];
     }
     function gameHud() {
-      $("gameScore").textContent = G.score;
-      $("gameTime").textContent = Math.ceil(G.time);
-      $("gameLives").textContent = G.lives > 0 ? new Array(G.lives + 1).join("❤️") : "💔";
+      $("gameScore").textContent = String(G.score);
+      $("gameTime").textContent = String(Math.max(0, Math.ceil(G.time)));
+      $("gameLives").textContent = "❤️".repeat(Math.max(0, G.lives)) || "💔";
     }
     function openGame() {
-      stopRecognition();
-      stopSpeaking();
       stopDance();
-      unlockAudio();
-      gameOverlay.classList.remove("hidden"); gameOverlay.style.opacity = "";
-      G.running = false;
-      $("gamePanelTitle").textContent = "🎁 Catch the Falling Gifts!";
-      $("gamePanelText").textContent = "Move the sleigh with your finger, mouse or arrow keys. Catch gifts and candy canes, dodge snowballs and coal! You have 40 seconds and 3 lives.";
-      $("gameStartBtn").textContent = "▶ Start";
+      stopSpeaking();
+      turnOffHandsFree();
+      ov.classList.remove("hidden");
       $("gameStart").classList.remove("hidden");
-      G.score = 0; G.lives = 3; G.time = G.duration; G.items = []; G.sleighX = gc.width / 2; gameHud();
-      drawGame();
+      $("gamePanelTitle").textContent = "🎈 Keepy Uppy!";
+      $("gamePanelText").textContent = "Move Bluey with your finger, mouse, or arrow keys. Bounce colorful balloons (+10 pts, golden star balloon +25 pts!) and dodge prickly pinecones and mud splats!";
+      $("gameStartBtn").textContent = "▶ Start";
+      G.running = false; G.score = 0; G.time = 40; G.lives = 3; G.items = []; G.blueyX = 300;
+      gameHud(); drawGame();
     }
     function closeGame() {
+      if (ov.classList.contains("hidden")) return;
       G.running = false; cancelAnimationFrame(G.raf);
-      G.keys.left = G.keys.right = false;
-      // Hide shortly after, so the click that follows the closing tap still lands on the
-      // game overlay instead of "clicking through" to Santa underneath.
-      gameOverlay.style.opacity = "0"; gameOverlay.style.pointerEvents = "auto";
-      setTimeout(function () { gameOverlay.classList.add("hidden"); gameOverlay.style.opacity = ""; }, 400);
-      if (!busy) { setState("idle"); setStatus(idleStatus()); }
-      if (handsFree) scheduleRestart(500);
+      ov.classList.add("hidden");
+      // Prevent touch-release click-through to Bluey underneath
+      var until = Date.now() + 400;
+      document.addEventListener("click", function guard(ev) {
+        if (Date.now() < until) { ev.stopPropagation(); ev.preventDefault(); }
+      }, { capture: true, once: true });
     }
     function startGame() {
-      G.running = true; G.score = 0; G.lives = 3; G.time = G.duration; G.items = []; G.spawnT = 0;
-      G.sleighX = gc.width / 2; G.last = performance.now();
+      unlockAudio();
       $("gameStart").classList.add("hidden");
+      G.running = true; G.score = 0; G.time = 40; G.lives = 3; G.items = []; G.blueyX = 300;
+      G.last = performance.now(); G.spawn = 0.25;
       gameHud();
-      cancelAnimationFrame(G.raf);
       G.raf = requestAnimationFrame(gameLoop);
     }
     function endGame(reason) {
-      G.running = false;
+      G.running = false; cancelAnimationFrame(G.raf);
       var s = G.score;
-      var msg = s >= 150 ? "Wow! Amazing catching, my friend" : s >= 60 ? "Great job, my friend" : "Good try, my friend";
-      $("gamePanelTitle").textContent = reason === "lives" ? "Oh no, out of lives!" : "⏰ Time's up!";
-      $("gamePanelText").textContent = "Your score: " + s + " points. " + msg + "! Ho ho ho! 🎅";
+      var msg = s >= 200 ? "Wackadoo! Keepy Uppy Champion" : s >= 100 ? "Hooray! Awesome balloon bouncing" : "For real life, great try";
+      $("gamePanelTitle").textContent = reason === "lives" ? "🎈 Pop! Game Over!" : "🎉 Time's Up!";
+      $("gamePanelText").textContent = "Your score: " + s + " points. " + msg + "! 🐾";
       $("gameStartBtn").textContent = "↻ Play again";
       $("gameStart").classList.remove("hidden");
-      showReply(msg + "! You scored " + s + " points in Catch the Falling Gifts! Ho ho ho!", false);
+      showReply(msg + "! You scored " + s + " points in Keepy Uppy! Hooray!", false);
     }
     function gameLoop(t) {
       if (!G.running) return;
       var dt = Math.min(0.05, (t - G.last) / 1000); G.last = t;
-      G.time -= dt;
-      if (G.keys.left) G.sleighX -= 520 * dt;
-      if (G.keys.right) G.sleighX += 520 * dt;
-      G.sleighX = Math.max(60, Math.min(gc.width - 60, G.sleighX));
-      G.spawnT -= dt;
-      if (G.spawnT <= 0) {
-        var k = pickKind();
-        G.items.push({ k: k, x: rnd(40, gc.width - 40), y: -40, v: rnd(180, 300) + (G.duration - G.time) * 4, r: rnd(-1, 1) });
-        G.spawnT = rnd(0.35, 0.7) - Math.min(0.25, (G.duration - G.time) * 0.006);
-      }
-      var sleighY = gc.height - 90;
-      for (var i = G.items.length - 1; i >= 0; i--) {
-        var it = G.items[i]; it.y += it.v * dt;
-        if (it.y > sleighY - 30 && it.y < sleighY + 40 && Math.abs(it.x - G.sleighX) < 75) {
-          G.items.splice(i, 1);
-          if (it.k.good) G.score += it.k.pts; else G.lives--;
-          gameHud();
-          continue;
-        }
-        if (it.y > gc.height + 40) G.items.splice(i, 1);
-      }
-      drawGame();
-      if (G.lives <= 0) { endGame("lives"); return; }
+      G.time -= dt; G.spawn -= dt; G.cloudT += dt;
       if (G.time <= 0) { G.time = 0; gameHud(); endGame("time"); return; }
-      gameHud();
+      if (G.spawn <= 0) {
+        var k = pickKind();
+        G.items.push({
+          type: k.type, pts: k.pts, r: k.r, bad: k.bad,
+          col: BALLOON_COLORS[Math.floor(Math.random() * BALLOON_COLORS.length)],
+          x: rnd(48, 552), y: -36,
+          vy: rnd(165, 290) + (40 - G.time) * 2.8,
+          sway: rnd(0, Math.PI * 2)
+        });
+        G.spawn = Math.max(0.32, 0.78 - (40 - G.time) * 0.009);
+      }
+      var by = 710;
+      for (var i = G.items.length - 1; i >= 0; i--) {
+        var it = G.items[i];
+        it.y += it.vy * dt;
+        it.sway += dt * 3;
+        if (!it.bad) it.x += Math.sin(it.sway) * 28 * dt;
+        if (it.x < 34) it.x = 34;
+        if (it.x > 566) it.x = 566;
+        if (it.y > by - 36 && it.y < by + 44 && Math.abs(it.x - G.blueyX) < 68) {
+          G.items.splice(i, 1);
+          if (it.bad) {
+            G.lives -= 1;
+            if (G.lives <= 0) { gameHud(); drawGame(); endGame("lives"); return; }
+          } else {
+            G.score += it.pts;
+          }
+          gameHud(); continue;
+        }
+        if (it.y > 840) G.items.splice(i, 1);
+      }
+      gameHud(); drawGame();
       G.raf = requestAnimationFrame(gameLoop);
     }
+    function drawCloud(x, y, s) {
+      gg.save(); gg.translate(x, y); gg.scale(s, s);
+      gg.fillStyle = "rgba(255,255,255,0.85)";
+      gg.beginPath();
+      gg.arc(0, 0, 24, 0, Math.PI * 2);
+      gg.arc(24, -8, 30, 0, Math.PI * 2);
+      gg.arc(52, 0, 24, 0, Math.PI * 2);
+      gg.fill(); gg.restore();
+    }
+    function drawBlueyPaddle(cx, cy) {
+      gg.save(); gg.translate(cx, cy);
+      // Left & right raised paws
+      gg.fillStyle = "#88CCF8";
+      gg.strokeStyle = "#16325C"; gg.lineWidth = 3;
+      gg.beginPath(); gg.roundRect(-62, -4, 24, 16, 8); gg.fill(); gg.stroke();
+      gg.beginPath(); gg.roundRect(38, -4, 24, 16, 8); gg.fill(); gg.stroke();
+      // Pointed ears (dark navy outside, tan inside)
+      gg.fillStyle = "#2E3A59";
+      gg.beginPath(); gg.moveTo(-36, -24); gg.lineTo(-28, -56); gg.lineTo(-10, -24); gg.closePath(); gg.fill(); gg.stroke();
+      gg.beginPath(); gg.moveTo(36, -24); gg.lineTo(28, -56); gg.lineTo(10, -24); gg.closePath(); gg.fill(); gg.stroke();
+      gg.fillStyle = "#F5D08A";
+      gg.beginPath(); gg.moveTo(-31, -26); gg.lineTo(-27, -45); gg.lineTo(-16, -26); gg.closePath(); gg.fill();
+      gg.beginPath(); gg.moveTo(31, -26); gg.lineTo(27, -45); gg.lineTo(16, -26); gg.closePath(); gg.fill();
+      // Bluey rectangular rounded head
+      gg.fillStyle = "#7EC8F8";
+      gg.beginPath(); gg.roundRect(-42, -28, 84, 62, 16); gg.fill(); gg.stroke();
+      // Dark navy eye patches
+      gg.fillStyle = "#2E3A59";
+      gg.beginPath(); gg.roundRect(-41, -24, 30, 32, 8); gg.fill();
+      gg.beginPath(); gg.roundRect(11, -24, 30, 32, 8); gg.fill();
+      // Light blue oval eyebrows
+      gg.fillStyle = "#C7EAFF";
+      gg.beginPath(); gg.ellipse(-24, -27, 13, 6, -0.15, 0, Math.PI * 2); gg.fill(); gg.stroke();
+      gg.beginPath(); gg.ellipse(24, -27, 13, 6, 0.15, 0, Math.PI * 2); gg.fill(); gg.stroke();
+      // Big expressive oval eyes
+      gg.fillStyle = "#fff";
+      gg.beginPath(); gg.ellipse(-16, -8, 12, 14, 0, 0, Math.PI * 2); gg.fill(); gg.stroke();
+      gg.beginPath(); gg.ellipse(16, -8, 12, 14, 0, 0, Math.PI * 2); gg.fill(); gg.stroke();
+      gg.fillStyle = "#111";
+      gg.beginPath(); gg.ellipse(-14, -8, 4.5, 6.5, 0, 0, Math.PI * 2); gg.fill();
+      gg.beginPath(); gg.ellipse(14, -8, 4.5, 6.5, 0, 0, Math.PI * 2); gg.fill();
+      // Tan muzzle & dark navy nose & happy smile
+      gg.fillStyle = "#F5D08A";
+      gg.beginPath(); gg.roundRect(-18, -2, 36, 26, 12); gg.fill(); gg.stroke();
+      gg.fillStyle = "#2E3A59";
+      gg.beginPath(); gg.ellipse(0, 2, 10, 7, 0, 0, Math.PI * 2); gg.fill();
+      gg.strokeStyle = "#16325C"; gg.lineWidth = 2.5;
+      gg.beginPath(); gg.arc(0, 11, 9, 0.15 * Math.PI, 0.85 * Math.PI); gg.stroke();
+      gg.restore();
+    }
     function drawGame() {
-      var W = gc.width, H = gc.height;
-      var sky = gg.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, "#0b1a3a"); sky.addColorStop(1, "#274a86");
-      gg.fillStyle = sky; gg.fillRect(0, 0, W, H);
-      gg.fillStyle = "#e9f2ff"; gg.beginPath(); gg.ellipse(W / 2, H + 60, W * 0.8, 150, 0, 0, Math.PI * 2); gg.fill();
-      gg.font = "46px 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif"; gg.textAlign = "center"; gg.textBaseline = "middle";
-      G.items.forEach(function (it) { gg.save(); gg.translate(it.x, it.y); gg.rotate(it.r * 0.3); gg.fillText(it.k.e, 0, 0); gg.restore(); });
-      var sy = H - 90;
-      gg.fillStyle = "#8f141c"; gg.beginPath();
-      gg.moveTo(G.sleighX - 70, sy - 20); gg.lineTo(G.sleighX + 70, sy - 20); gg.quadraticCurveTo(G.sleighX + 80, sy + 30, G.sleighX + 40, sy + 30);
-      gg.lineTo(G.sleighX - 50, sy + 30); gg.quadraticCurveTo(G.sleighX - 90, sy + 20, G.sleighX - 70, sy - 20); gg.fill();
-      gg.strokeStyle = "#f4c542"; gg.lineWidth = 5; gg.stroke();
-      gg.strokeStyle = "#d9d9d9"; gg.lineWidth = 4; gg.beginPath(); gg.moveTo(G.sleighX - 80, sy + 40); gg.lineTo(G.sleighX + 85, sy + 40); gg.stroke();
-      gg.font = "40px 'Segoe UI Emoji', sans-serif"; gg.fillText("🎅", G.sleighX, sy - 5);
+      // Sunny Brisbane backyard sky
+      var g = gg.createLinearGradient(0, 0, 0, 800);
+      g.addColorStop(0, "#38B6FF"); g.addColorStop(0.68, "#AEE6FF"); g.addColorStop(0.84, "#9EE061"); g.addColorStop(1, "#6CC24A");
+      gg.fillStyle = g; gg.fillRect(0, 0, 600, 800);
+      // Drifting clouds
+      drawCloud(((G.cloudT * 18 + 60) % 720) - 80, 95, 0.9);
+      drawCloud(((G.cloudT * 12 + 340) % 720) - 80, 165, 0.72);
+      // Grassy backyard hill
+      gg.fillStyle = "#88D653";
+      gg.beginPath(); gg.ellipse(300, 780, 380, 95, 0, 0, Math.PI * 2); gg.fill();
+      // Little white daisies on the grass
+      gg.fillStyle = "#fff";
+      for (var d = 0; d < 7; d++) {
+        var dx = 45 + d * 86, dy = 748 + (d % 2) * 18;
+        gg.beginPath(); gg.arc(dx, dy, 4, 0, Math.PI * 2); gg.fill();
+        gg.fillStyle = "#FFD166"; gg.beginPath(); gg.arc(dx, dy, 2, 0, Math.PI * 2); gg.fill();
+        gg.fillStyle = "#fff";
+      }
+      // Falling balloons & hazards
+      for (var i = 0; i < G.items.length; i++) {
+        var it = G.items[i];
+        if (it.type === "balloon" || it.type === "star") {
+          var col = it.type === "star" ? "#FFD166" : it.col;
+          gg.strokeStyle = "rgba(255,255,255,0.85)"; gg.lineWidth = 2;
+          gg.beginPath(); gg.moveTo(it.x, it.y + it.r); gg.quadraticCurveTo(it.x + 8, it.y + it.r + 18, it.x - 4, it.y + it.r + 34); gg.stroke();
+          gg.fillStyle = col; gg.strokeStyle = "#16325C"; gg.lineWidth = 2.5;
+          gg.beginPath(); gg.ellipse(it.x, it.y, it.r * 0.86, it.r, 0, 0, Math.PI * 2); gg.fill(); gg.stroke();
+          gg.fillStyle = "rgba(255,255,255,0.45)";
+          gg.beginPath(); gg.ellipse(it.x - it.r * 0.28, it.y - it.r * 0.3, it.r * 0.2, it.r * 0.32, -0.35, 0, Math.PI * 2); gg.fill();
+          if (it.type === "star") {
+            gg.fillStyle = "#fff"; gg.font = "bold 22px sans-serif"; gg.textAlign = "center"; gg.textBaseline = "middle";
+            gg.fillText("★", it.x, it.y + 1);
+          }
+        } else if (it.type === "pinecone") {
+          gg.fillStyle = "#7B4B2A"; gg.strokeStyle = "#3E2312"; gg.lineWidth = 2.5;
+          gg.beginPath(); gg.ellipse(it.x, it.y, 18, 22, 0, 0, Math.PI * 2); gg.fill(); gg.stroke();
+          gg.strokeStyle = "#C58958"; gg.lineWidth = 2;
+          gg.beginPath(); gg.moveTo(it.x - 10, it.y - 6); gg.lineTo(it.x + 10, it.y + 6); gg.moveTo(it.x + 10, it.y - 6); gg.lineTo(it.x - 10, it.y + 6); gg.stroke();
+        } else {
+          // mud splat
+          gg.fillStyle = "#6B4423"; gg.strokeStyle = "#3D2511"; gg.lineWidth = 2;
+          gg.beginPath();
+          gg.arc(it.x, it.y, 16, 0, Math.PI * 2);
+          gg.arc(it.x - 14, it.y + 6, 8, 0, Math.PI * 2);
+          gg.arc(it.x + 15, it.y - 4, 7, 0, Math.PI * 2);
+          gg.arc(it.x + 6, it.y + 13, 7, 0, Math.PI * 2);
+          gg.fill(); gg.stroke();
+        }
+      }
+      drawBlueyPaddle(G.blueyX, 710);
     }
     function pointerToGame(e) {
       var r = gc.getBoundingClientRect();
-      G.sleighX = Math.max(60, Math.min(gc.width - 60, (e.clientX - r.left) / r.width * gc.width));
+      G.blueyX = Math.max(54, Math.min(546, (e.clientX - r.left) * 600 / r.width));
     }
     var dragging = false;
-    gc.addEventListener("pointerdown", function (e) { dragging = true; pointerToGame(e); try { gc.setPointerCapture(e.pointerId); } catch (x) {} });
+    gc.addEventListener("pointerdown", function (e) { dragging = true; try { gc.setPointerCapture(e.pointerId); } catch (er) {} pointerToGame(e); });
     gc.addEventListener("pointermove", function (e) { if (dragging || e.pointerType === "mouse") pointerToGame(e); });
     gc.addEventListener("pointerup", function () { dragging = false; });
     gc.addEventListener("pointercancel", function () { dragging = false; });
-    window.addEventListener("keydown", function (e) {
-      if (gameOverlay.classList.contains("hidden")) return;
-      if (e.key === "ArrowLeft") { G.keys.left = true; e.preventDefault(); }
-      if (e.key === "ArrowRight") { G.keys.right = true; e.preventDefault(); }
-      if (e.key === "Escape") closeGame();
+    document.addEventListener("keydown", function (e) {
+      if (!G.running) return;
+      if (e.key === "ArrowLeft") G.blueyX = Math.max(54, G.blueyX - 42);
+      if (e.key === "ArrowRight") G.blueyX = Math.min(546, G.blueyX + 42);
     });
-    window.addEventListener("keyup", function (e) { if (e.key === "ArrowLeft") G.keys.left = false; if (e.key === "ArrowRight") G.keys.right = false; });
-    $("gameBtn").addEventListener("click", openGame);
+    var gameBtn = $("gameBtn");
+    if (gameBtn) gameBtn.addEventListener("click", openGame);
     $("gameStartBtn").addEventListener("click", startGame);
-    // Close on pointerup as well as click: after a touch drag on the canvas, some mobile
-    // browsers drop the click, which left the game open.
     $("gameCloseBtn").addEventListener("click", closeGame);
     $("gameCloseBtn").addEventListener("pointerup", function (e) { if (e.pointerType !== "mouse") closeGame(); });
     gc.addEventListener("lostpointercapture", function () { dragging = false; });
-    window.SantaGameTest = { state: function () { return { running: G.running, score: G.score, time: G.time, lives: G.lives, x: G.sleighX, items: G.items.length }; } };
+    window.BlueyGameTest = { state: function () { return { running: G.running, score: G.score, time: G.time, lives: G.lives, x: G.blueyX, items: G.items.length }; } };
   })();
 
-  window.TalkingSanta = { speak: speak, stopSpeaking: stopSpeaking, callGemini: callGemini, friendlyError: friendlyError,
+  window.TalkingBluey = { speak: speak, stopSpeaking: stopSpeaking, callGemini: callGemini, friendlyError: friendlyError,
     getSettings: function () { return settings; }, getState: function () { return state; }, isBusy: function () { return busy; },
     setBusy: function (b) { busy = !!b; }, isListening: function () { return listening; }, stopRecognition: stopRecognition,
     scheduleRestart: scheduleRestart, isHandsFree: function () { return handsFree; }, showReply: showReply, showHeard: showHeard,
     setStatus: setStatus, idleStatus: idleStatus, openSettings: openSettings, setKidInfo: function (fn) { kidInfo = fn; },
     scoreVoice: scoreVoice, setVoices: function (list) { voices = list || []; }, getVoices: function () { return voices; },
-    langName: langName, emit: emit, pickMaleVoice: pickMaleVoice, onlineRate: onlineRate, getAudio: function () { return ttsAudio; }, toggleHandsFree: toggleHandsFree, isHandsFree: function () { return handsFree; }, ttsUrl: ttsUrl, splitChunks: splitChunks, parseSantaJson: parseSantaJson, playAction: playAction, setState: setState, pickVoice: pickVoice, handleUserText: handleUserText, handleUserAudio: handleUserAudio, callGeminiAudio: callGeminiAudio, startDance: startDance, stopDance: stopDance, currentDanceStyle: currentDanceStyle, startListening: startListening, resetMicMode: function () { preferMediaRecorder = IS_IOS_CHROME; } };
+    langName: langName, emit: emit, pickBrightVoice: pickBrightVoice, onlineRate: onlineRate, getAudio: function () { return ttsAudio; }, toggleHandsFree: toggleHandsFree, isHandsFree: function () { return handsFree; }, ttsUrl: ttsUrl, splitChunks: splitChunks, parseBlueyJson: parseBlueyJson, playAction: playAction, setState: setState, pickVoice: pickVoice, handleUserText: handleUserText, handleUserAudio: handleUserAudio, callGeminiAudio: callGeminiAudio, startDance: startDance, stopDance: stopDance, currentDanceStyle: currentDanceStyle, startListening: startListening, resetMicMode: function () { preferMediaRecorder = IS_IOS_CHROME; } };
 })();
