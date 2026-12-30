@@ -7,15 +7,15 @@
 <meta name="theme-color" content="#38B6FF">
 <title>Talking Bluey</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐾</text></svg>">
-<link rel="stylesheet" href="style.css?v=20261230c">
+<link rel="stylesheet" href="style.css?v=20261231a">
 </head>
 <body>
 
 <!-- Full-window edge-to-edge animated Bluey backyard stage (no card frame) -->
-<div id="blueyWrap" class="bluey-stage state-idle" title="Tap Bluey to talk" role="button" tabindex="0" aria-label="Tap Bluey to talk">
+<div id="blueyWrap" class="bluey-stage state-idle">
   <picture class="yard-bg" aria-hidden="true">
-    <source srcset="heeler-yard.webp?v=20261230c" type="image/webp">
-    <img src="heeler-yard.png?v=20261230c" alt="" draggable="false">
+    <source srcset="heeler-yard.webp?v=20261231a" type="image/webp">
+    <img src="heeler-yard.png?v=20261231a" alt="" draggable="false">
   </picture>
   <svg class="keepy-balloon" viewBox="0 0 120 260" aria-hidden="true">
     <path class="balloon-string" d="M60 112 C52 150 70 190 58 250" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity=".9"/>
@@ -24,210 +24,7 @@
     <ellipse cx="60" cy="60" rx="46" ry="54" fill="none" stroke="#D93636" stroke-width="2"/>
     <ellipse cx="44" cy="38" rx="11" ry="17" transform="rotate(28 44 38)" fill="#FFD3D3" opacity=".85"/>
   </svg>
-  <div class="bluey-figure" aria-label="Bluey waving happily in her sunny backyard">
-    <svg id="blueySvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 900" aria-label="Bluey">
-      <defs>
-        <clipPath id="eyeClipL"><ellipse cx="276" cy="268" rx="47" ry="63"/></clipPath>
-        <clipPath id="eyeClipR"><ellipse cx="424" cy="268" rx="47" ry="63"/></clipPath>
-        <clipPath id="tailClip">
-          <path d="M236 612 C190 640 128 626 92 664 C58 700 78 752 128 748 C176 744 206 706 246 690 Z"/>
-        </clipPath>
-      </defs>
-      <g id="bFigure">
-        <!-- tail -->
-        <g id="bTail">
-          <path d="M236 612 C190 640 128 626 92 664 C58 700 78 752 128 748 C176 744 206 706 246 690 Z" fill="#85C5F3" stroke="#393A60" stroke-width="8" stroke-linejoin="round"/>
-          <g clip-path="url(#tailClip)">
-            <path d="M40 640 L124 636 C112 680 116 720 132 770 L40 770 Z" fill="#393A60"/>
-          </g>
-        </g>
-    
-        <!-- legs -->
-        <g id="bLegL">
-          <path d="M252 640 L252 792 Q252 826 286 826 L318 826 Q344 826 344 796 L344 640 Z" fill="#85C5F3" stroke="#393A60" stroke-width="8" stroke-linejoin="round"/>
-          <path d="M256 770 L340 770 L340 796 Q340 822 316 822 L286 822 Q256 822 256 792 Z" fill="#D5EDFD"/>
-          <path d="M256 770 L340 770" stroke="#6FB4EA" stroke-width="5"/>
-          <path d="M286 800 L286 820 M310 800 L310 822" stroke="#393A60" stroke-width="5" stroke-linecap="round"/>
-        </g>
-        <g id="bLegR">
-          <path d="M356 640 L356 792 Q356 826 390 826 L422 826 Q448 826 448 796 L448 640 Z" fill="#85C5F3" stroke="#393A60" stroke-width="8" stroke-linejoin="round"/>
-          <path d="M360 770 L444 770 L444 796 Q444 822 420 822 L390 822 Q360 822 360 792 Z" fill="#D5EDFD"/>
-          <path d="M360 770 L444 770" stroke="#6FB4EA" stroke-width="5"/>
-          <path d="M392 800 L392 820 M416 800 L416 822" stroke="#393A60" stroke-width="5" stroke-linecap="round"/>
-        </g>
-    
-        <!-- body -->
-        <g id="bBody">
-          <path d="M214 470
-                   C214 432 236 414 270 414
-                   L430 414
-                   C466 414 488 434 488 472
-                   L488 640
-                   C488 684 456 706 414 706
-                   L288 706
-                   C244 706 214 682 214 640 Z" fill="#85C5F3" stroke="#393A60" stroke-width="8" stroke-linejoin="round"/>
-          <!-- side spots -->
-          <path d="M214 560 C246 560 258 584 252 612 C246 636 228 646 214 644 Z" fill="#393A60"/>
-          <path d="M488 566 C462 566 452 586 456 606 C460 624 474 632 488 630 Z" fill="#393A60"/>
-          <!-- belly -->
-          <path d="M292 566
-                   C292 536 312 520 344 520
-                   L372 520
-                   C406 520 424 538 424 568
-                   L424 650
-                   C424 680 406 694 376 694
-                   L340 694
-                   C310 694 292 678 292 650 Z" fill="#D4EBFB"/>
-        </g>
-    
-        <!-- right arm (viewer's right, hanging) -->
-        <g id="bArmR">
-          <path d="M470 486 C500 520 516 566 512 612 C510 640 500 656 486 664" fill="none" stroke="#393A60" stroke-width="62" stroke-linecap="round"/>
-          <path d="M470 486 C500 520 516 566 512 612 C510 640 500 656 486 664" fill="none" stroke="#85C5F3" stroke-width="48" stroke-linecap="round"/>
-          
-          <!-- cuff band -->
-          
-          <g id="bHandR">
-            <g fill="#CDE9FB" stroke="#393A60" stroke-width="7" stroke-linejoin="round">
-              <ellipse cx="492" cy="652" rx="40" ry="32"/>
-              <rect x="466" y="656" width="24" height="52" rx="12" transform="rotate(8 478 666)"/>
-              <rect x="488" y="660" width="24" height="54" rx="12" transform="rotate(-2 500 670)"/>
-              <rect x="510" y="654" width="24" height="50" rx="12" transform="rotate(-12 522 664)"/>
-              <ellipse cx="458" cy="646" rx="14" ry="20" transform="rotate(35 458 646)"/>
-            </g>
-            <path d="M489 676 C489 684 488 690 487 696 M510 676 C510 684 511 690 512 695" stroke="#393A60" stroke-width="4.5" stroke-linecap="round" fill="none"/>
-          </g>
-            <path d="M484 672 C484 682 484 688 483 694 M506 672 C506 682 506 688 507 694" stroke="#393A60" stroke-width="4.5" stroke-linecap="round" fill="none"/>
-          </g>
-        </g>
-    
-        <!-- left arm (viewer's left, waving) -->
-        <g id="bArmL">
-          <path d="M232 492 C196 470 160 444 132 414" fill="none" stroke="#393A60" stroke-width="64" stroke-linecap="round"/>
-          <path d="M232 492 C196 470 160 444 132 414" fill="none" stroke="#85C5F3" stroke-width="50" stroke-linecap="round"/>
-          <g id="bHandL">
-            <g fill="#CDE9FB" stroke="#393A60" stroke-width="7" stroke-linejoin="round">
-              <rect x="66" y="318" width="30" height="78" rx="15" transform="rotate(-32 81 396)"/>
-              <rect x="84" y="296" width="31" height="92" rx="15.5" transform="rotate(-14 99 388)"/>
-              <rect x="112" y="292" width="31" height="94" rx="15.5" transform="rotate(4 127 386)"/>
-              <rect x="138" y="306" width="30" height="82" rx="15" transform="rotate(22 153 388)"/>
-              <ellipse cx="116" cy="392" rx="50" ry="44" transform="rotate(-18 116 392)"/>
-            </g>
-            <path d="M92 372 C98 384 98 396 94 406 M118 366 C120 380 118 394 114 404 M142 372 C140 384 136 394 130 402" stroke="#393A60" stroke-width="4.5" stroke-linecap="round" fill="none"/>
-          </g>
-        </g>
-    
-        <!-- head -->
-        <g id="bHead">
-          <!-- ears -->
-          <g id="bEarL">
-            <path d="M214 176 L262 36 Q266 24 276 36 L318 150 Z" fill="#393A60" stroke="#393A60" stroke-width="10" stroke-linejoin="round"/>
-            <path d="M246 150 L266 78 L294 142 Z" fill="#EECB74" stroke="#EECB74" stroke-width="6" stroke-linejoin="round"/>
-          </g>
-          <g id="bEarR">
-            <path d="M382 150 L424 36 Q434 24 438 36 L486 176 Z" fill="#393A60" stroke="#393A60" stroke-width="10" stroke-linejoin="round"/>
-            <path d="M406 142 L434 78 L454 150 Z" fill="#EECB74" stroke="#EECB74" stroke-width="6" stroke-linejoin="round"/>
-          </g>
-    
-          <!-- head base -->
-          <path d="M196 250
-                   C196 176 226 142 286 138
-                   L414 138
-                   C474 142 504 176 504 250
-                   L504 372
-                   C504 432 470 462 414 466
-                   L286 466
-                   C230 462 196 432 196 372 Z" fill="#85C5F3" stroke="#393A60" stroke-width="8" stroke-linejoin="round"/>
-    
-          <!-- eye patches -->
-          <path d="M200 236
-                   C200 184 226 150 276 146
-                   L292 146
-                   C300 176 302 214 300 250
-                   C300 300 292 340 276 372
-                   C250 392 214 384 202 350
-                   C196 320 196 270 200 236 Z" fill="#393A60"/>
-          <path d="M500 236
-                   C500 184 474 150 424 146
-                   L408 146
-                   C400 176 398 214 400 250
-                   C400 300 408 340 424 372
-                   C450 392 486 384 498 350
-                   C504 320 504 270 500 236 Z" fill="#393A60"/>
-          <!-- forehead bridge -->
-          <path d="M300 146 L400 146 C396 170 394 196 396 214 L304 214 C306 196 304 170 300 146 Z" fill="#85C5F3"/>
-    
-          <!-- eyebrows -->
-          <g id="bBrowL">
-            <ellipse cx="262" cy="176" rx="46" ry="20" transform="rotate(-8 262 176)" fill="#C5E7FB" stroke="#A9D4F4" stroke-width="3"/>
-          </g>
-          <g id="bBrowR">
-            <ellipse cx="438" cy="176" rx="46" ry="20" transform="rotate(8 438 176)" fill="#C5E7FB" stroke="#A9D4F4" stroke-width="3"/>
-          </g>
-    
-          <!-- eyes -->
-          <g id="bEyes">
-            <g class="eye eye-l">
-              <ellipse cx="276" cy="268" rx="50" ry="66" fill="#FFFFFF" stroke="#393A60" stroke-width="6"/>
-              <ellipse class="pupil" cx="292" cy="274" rx="15" ry="27" fill="#1B1C33"/>
-              <circle cx="286" cy="262" r="5" fill="#fff" opacity=".9"/>
-            </g>
-            <g class="eye eye-r">
-              <ellipse cx="424" cy="268" rx="50" ry="66" fill="#FFFFFF" stroke="#393A60" stroke-width="6"/>
-              <ellipse class="pupil" cx="408" cy="274" rx="15" ry="27" fill="#1B1C33"/>
-              <circle cx="402" cy="262" r="5" fill="#fff" opacity=".9"/>
-            </g>
-            <!-- lids -->
-            <g class="lids">
-              <g clip-path="url(#eyeClipL)"><g class="lidmove lid-l"><rect class="lid" x="222" y="198" width="110" height="136" fill="#393A60"/><path class="lidline" d="M226 330 Q276 344 326 330" fill="none" stroke="#8FBDEA" stroke-width="6" stroke-linecap="round"/></g></g>
-              <g clip-path="url(#eyeClipR)"><g class="lidmove lid-r"><rect class="lid" x="370" y="198" width="110" height="136" fill="#393A60"/><path class="lidline" d="M374 330 Q424 344 474 330" fill="none" stroke="#8FBDEA" stroke-width="6" stroke-linecap="round"/></g></g>
-            </g>
-            <!-- happy squint arcs -->
-            <g class="happy-eyes" fill="none" stroke="#1B1C33" stroke-width="9" stroke-linecap="round">
-              <path d="M236 286 Q276 236 316 286"/>
-              <path d="M384 286 Q424 236 464 286"/>
-            </g>
-          </g>
-    
-          <!-- muzzle -->
-          <g id="bMuzzle">
-            <path d="M318 392
-                     C300 372 306 346 330 334
-                     C352 322 372 318 392 322
-                     C430 318 470 330 486 356
-                     C500 380 496 414 478 436
-                     C456 462 414 470 378 462
-                     C346 456 322 440 312 418
-                     C306 406 310 398 318 392 Z" fill="#EECB74" stroke="#393A60" stroke-width="7" stroke-linejoin="round"/>
-            <!-- cheek curve highlight -->
-            <path d="M326 404 C318 392 322 372 338 362" fill="none" stroke="#F6DC96" stroke-width="6" stroke-linecap="round" opacity=".0"/>
-            <!-- nose -->
-            <path d="M352 330
-                     C352 316 366 308 386 308
-                     L414 308
-                     C434 308 446 318 444 332
-                     C440 350 420 368 400 376
-                     C380 368 356 350 352 330 Z" fill="#393A60"/>
-            <ellipse cx="414" cy="322" rx="16" ry="7" fill="#8E93A8" opacity=".85"/>
-    
-            <!-- mouth -->
-            <g id="bMouth">
-              <path class="mouth-smile" d="M338 414 C346 436 372 444 392 430" fill="none" stroke="#393A60" stroke-width="6" stroke-linecap="round"/>
-              <path class="mouth-smile" d="M330 404 C326 414 330 420 338 414" fill="none" stroke="#393A60" stroke-width="6" stroke-linecap="round"/>
-              <g class="mouth-open">
-                <path d="M332 408 C344 404 392 406 404 414 C402 444 384 458 366 456 C346 454 332 436 332 408 Z" fill="#7A2E3A" stroke="#393A60" stroke-width="5" stroke-linejoin="round"/>
-                <path d="M346 438 C356 430 382 430 394 440 C388 452 376 456 366 455 C356 454 348 448 346 438 Z" fill="#F28B9A"/>
-              </g>
-              <g class="mouth-o">
-                <ellipse cx="366" cy="430" rx="18" ry="22" fill="#7A2E3A" stroke="#393A60" stroke-width="5"/>
-                <ellipse cx="366" cy="440" rx="10" ry="7" fill="#F28B9A"/>
-              </g>
-            </g>
-          </g>
-        </g>
-      </g>
-    </svg>
-  </div>
+  <canvas id="skyFx" aria-hidden="true"></canvas>
   <div class="stage-vignette" aria-hidden="true"></div>
   <div class="sleepy-stars" aria-hidden="true"></div>
   <span class="fx fx-hooray" aria-hidden="true">Hooray!</span>
@@ -236,9 +33,6 @@
   <span class="fx fx-sparkles" aria-hidden="true">✨ 🎈</span>
   <span class="fx fx-listen" aria-hidden="true"></span>
   <span class="fx fx-think" aria-hidden="true"><i></i><i></i><i></i></span>
-</div>
-
-<canvas id="skyFx" aria-hidden="true"></canvas>
 
 <header class="topbar">
   <div class="brand"><span class="brand-badge" aria-hidden="true">🐾</span> Talking Bluey</div>
@@ -294,6 +88,213 @@
   </div>
 </header>
 
+  <div class="bluey-hero" id="blueyHero">
+    <div class="bluey-figure" aria-label="Bluey waving happily in her sunny backyard">
+      <svg id="blueySvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 900" aria-label="Bluey">
+        <defs>
+          <clipPath id="eyeClipL"><ellipse cx="276" cy="268" rx="47" ry="63"/></clipPath>
+          <clipPath id="eyeClipR"><ellipse cx="424" cy="268" rx="47" ry="63"/></clipPath>
+          <clipPath id="tailClip">
+            <path d="M236 612 C190 640 128 626 92 664 C58 700 78 752 128 748 C176 744 206 706 246 690 Z"/>
+          </clipPath>
+        </defs>
+        <g id="bFigure">
+          <!-- tail -->
+          <g id="bTail">
+            <path d="M236 612 C190 640 128 626 92 664 C58 700 78 752 128 748 C176 744 206 706 246 690 Z" fill="#85C5F3" stroke="#393A60" stroke-width="8" stroke-linejoin="round"/>
+            <g clip-path="url(#tailClip)">
+              <path d="M40 640 L124 636 C112 680 116 720 132 770 L40 770 Z" fill="#393A60"/>
+            </g>
+          </g>
+      
+          <!-- legs -->
+          <g id="bLegL">
+            <path d="M252 640 L252 792 Q252 826 286 826 L318 826 Q344 826 344 796 L344 640 Z" fill="#85C5F3" stroke="#393A60" stroke-width="8" stroke-linejoin="round"/>
+            <path d="M256 770 L340 770 L340 796 Q340 822 316 822 L286 822 Q256 822 256 792 Z" fill="#D5EDFD"/>
+            <path d="M256 770 L340 770" stroke="#6FB4EA" stroke-width="5"/>
+            <path d="M286 800 L286 820 M310 800 L310 822" stroke="#393A60" stroke-width="5" stroke-linecap="round"/>
+          </g>
+          <g id="bLegR">
+            <path d="M356 640 L356 792 Q356 826 390 826 L422 826 Q448 826 448 796 L448 640 Z" fill="#85C5F3" stroke="#393A60" stroke-width="8" stroke-linejoin="round"/>
+            <path d="M360 770 L444 770 L444 796 Q444 822 420 822 L390 822 Q360 822 360 792 Z" fill="#D5EDFD"/>
+            <path d="M360 770 L444 770" stroke="#6FB4EA" stroke-width="5"/>
+            <path d="M392 800 L392 820 M416 800 L416 822" stroke="#393A60" stroke-width="5" stroke-linecap="round"/>
+          </g>
+      
+          <!-- body -->
+          <g id="bBody">
+            <path d="M214 470
+                     C214 432 236 414 270 414
+                     L430 414
+                     C466 414 488 434 488 472
+                     L488 640
+                     C488 684 456 706 414 706
+                     L288 706
+                     C244 706 214 682 214 640 Z" fill="#85C5F3" stroke="#393A60" stroke-width="8" stroke-linejoin="round"/>
+            <!-- side spots -->
+            <path d="M214 560 C246 560 258 584 252 612 C246 636 228 646 214 644 Z" fill="#393A60"/>
+            <path d="M488 566 C462 566 452 586 456 606 C460 624 474 632 488 630 Z" fill="#393A60"/>
+            <!-- belly -->
+            <path d="M292 566
+                     C292 536 312 520 344 520
+                     L372 520
+                     C406 520 424 538 424 568
+                     L424 650
+                     C424 680 406 694 376 694
+                     L340 694
+                     C310 694 292 678 292 650 Z" fill="#D4EBFB"/>
+          </g>
+      
+          <!-- right arm (viewer's right, hanging) -->
+          <g id="bArmR">
+            <path d="M470 486 C500 520 516 566 512 612 C510 640 500 656 486 664" fill="none" stroke="#393A60" stroke-width="62" stroke-linecap="round"/>
+            <path d="M470 486 C500 520 516 566 512 612 C510 640 500 656 486 664" fill="none" stroke="#85C5F3" stroke-width="48" stroke-linecap="round"/>
+            
+            <!-- cuff band -->
+            
+            <g id="bHandR">
+              <g fill="#CDE9FB" stroke="#393A60" stroke-width="7" stroke-linejoin="round">
+                <ellipse cx="492" cy="652" rx="40" ry="32"/>
+                <rect x="466" y="656" width="24" height="52" rx="12" transform="rotate(8 478 666)"/>
+                <rect x="488" y="660" width="24" height="54" rx="12" transform="rotate(-2 500 670)"/>
+                <rect x="510" y="654" width="24" height="50" rx="12" transform="rotate(-12 522 664)"/>
+                <ellipse cx="458" cy="646" rx="14" ry="20" transform="rotate(35 458 646)"/>
+              </g>
+              <path d="M489 676 C489 684 488 690 487 696 M510 676 C510 684 511 690 512 695" stroke="#393A60" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+            </g>
+              <path d="M484 672 C484 682 484 688 483 694 M506 672 C506 682 506 688 507 694" stroke="#393A60" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+            </g>
+          </g>
+      
+          <!-- left arm (viewer's left, waving) -->
+          <g id="bArmL">
+            <path d="M232 492 C196 470 160 444 132 414" fill="none" stroke="#393A60" stroke-width="64" stroke-linecap="round"/>
+            <path d="M232 492 C196 470 160 444 132 414" fill="none" stroke="#85C5F3" stroke-width="50" stroke-linecap="round"/>
+            <g id="bHandL">
+              <g fill="#CDE9FB" stroke="#393A60" stroke-width="7" stroke-linejoin="round">
+                <rect x="66" y="318" width="30" height="78" rx="15" transform="rotate(-32 81 396)"/>
+                <rect x="84" y="296" width="31" height="92" rx="15.5" transform="rotate(-14 99 388)"/>
+                <rect x="112" y="292" width="31" height="94" rx="15.5" transform="rotate(4 127 386)"/>
+                <rect x="138" y="306" width="30" height="82" rx="15" transform="rotate(22 153 388)"/>
+                <ellipse cx="116" cy="392" rx="50" ry="44" transform="rotate(-18 116 392)"/>
+              </g>
+              <path d="M92 372 C98 384 98 396 94 406 M118 366 C120 380 118 394 114 404 M142 372 C140 384 136 394 130 402" stroke="#393A60" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+            </g>
+          </g>
+      
+          <!-- head -->
+          <g id="bHead">
+            <!-- ears -->
+            <g id="bEarL">
+              <path d="M214 176 L262 36 Q266 24 276 36 L318 150 Z" fill="#393A60" stroke="#393A60" stroke-width="10" stroke-linejoin="round"/>
+              <path d="M246 150 L266 78 L294 142 Z" fill="#EECB74" stroke="#EECB74" stroke-width="6" stroke-linejoin="round"/>
+            </g>
+            <g id="bEarR">
+              <path d="M382 150 L424 36 Q434 24 438 36 L486 176 Z" fill="#393A60" stroke="#393A60" stroke-width="10" stroke-linejoin="round"/>
+              <path d="M406 142 L434 78 L454 150 Z" fill="#EECB74" stroke="#EECB74" stroke-width="6" stroke-linejoin="round"/>
+            </g>
+      
+            <!-- head base -->
+            <path d="M196 250
+                     C196 176 226 142 286 138
+                     L414 138
+                     C474 142 504 176 504 250
+                     L504 372
+                     C504 432 470 462 414 466
+                     L286 466
+                     C230 462 196 432 196 372 Z" fill="#85C5F3" stroke="#393A60" stroke-width="8" stroke-linejoin="round"/>
+      
+            <!-- eye patches -->
+            <path d="M200 236
+                     C200 184 226 150 276 146
+                     L292 146
+                     C300 176 302 214 300 250
+                     C300 300 292 340 276 372
+                     C250 392 214 384 202 350
+                     C196 320 196 270 200 236 Z" fill="#393A60"/>
+            <path d="M500 236
+                     C500 184 474 150 424 146
+                     L408 146
+                     C400 176 398 214 400 250
+                     C400 300 408 340 424 372
+                     C450 392 486 384 498 350
+                     C504 320 504 270 500 236 Z" fill="#393A60"/>
+            <!-- forehead bridge -->
+            <path d="M300 146 L400 146 C396 170 394 196 396 214 L304 214 C306 196 304 170 300 146 Z" fill="#85C5F3"/>
+      
+            <!-- eyebrows -->
+            <g id="bBrowL">
+              <ellipse cx="262" cy="176" rx="46" ry="20" transform="rotate(-8 262 176)" fill="#C5E7FB" stroke="#A9D4F4" stroke-width="3"/>
+            </g>
+            <g id="bBrowR">
+              <ellipse cx="438" cy="176" rx="46" ry="20" transform="rotate(8 438 176)" fill="#C5E7FB" stroke="#A9D4F4" stroke-width="3"/>
+            </g>
+      
+            <!-- eyes -->
+            <g id="bEyes">
+              <g class="eye eye-l">
+                <ellipse cx="276" cy="268" rx="50" ry="66" fill="#FFFFFF" stroke="#393A60" stroke-width="6"/>
+                <ellipse class="pupil" cx="292" cy="274" rx="15" ry="27" fill="#1B1C33"/>
+                <circle cx="286" cy="262" r="5" fill="#fff" opacity=".9"/>
+              </g>
+              <g class="eye eye-r">
+                <ellipse cx="424" cy="268" rx="50" ry="66" fill="#FFFFFF" stroke="#393A60" stroke-width="6"/>
+                <ellipse class="pupil" cx="408" cy="274" rx="15" ry="27" fill="#1B1C33"/>
+                <circle cx="402" cy="262" r="5" fill="#fff" opacity=".9"/>
+              </g>
+              <!-- lids -->
+              <g class="lids">
+                <g clip-path="url(#eyeClipL)"><g class="lidmove lid-l"><rect class="lid" x="222" y="198" width="110" height="136" fill="#393A60"/><path class="lidline" d="M226 330 Q276 344 326 330" fill="none" stroke="#8FBDEA" stroke-width="6" stroke-linecap="round"/></g></g>
+                <g clip-path="url(#eyeClipR)"><g class="lidmove lid-r"><rect class="lid" x="370" y="198" width="110" height="136" fill="#393A60"/><path class="lidline" d="M374 330 Q424 344 474 330" fill="none" stroke="#8FBDEA" stroke-width="6" stroke-linecap="round"/></g></g>
+              </g>
+              <!-- happy squint arcs -->
+              <g class="happy-eyes" fill="none" stroke="#1B1C33" stroke-width="9" stroke-linecap="round">
+                <path d="M236 286 Q276 236 316 286"/>
+                <path d="M384 286 Q424 236 464 286"/>
+              </g>
+            </g>
+      
+            <!-- muzzle -->
+            <g id="bMuzzle">
+              <path d="M318 392
+                       C300 372 306 346 330 334
+                       C352 322 372 318 392 322
+                       C430 318 470 330 486 356
+                       C500 380 496 414 478 436
+                       C456 462 414 470 378 462
+                       C346 456 322 440 312 418
+                       C306 406 310 398 318 392 Z" fill="#EECB74" stroke="#393A60" stroke-width="7" stroke-linejoin="round"/>
+              <!-- cheek curve highlight -->
+              <path d="M326 404 C318 392 322 372 338 362" fill="none" stroke="#F6DC96" stroke-width="6" stroke-linecap="round" opacity=".0"/>
+              <!-- nose -->
+              <path d="M352 330
+                       C352 316 366 308 386 308
+                       L414 308
+                       C434 308 446 318 444 332
+                       C440 350 420 368 400 376
+                       C380 368 356 350 352 330 Z" fill="#393A60"/>
+              <ellipse cx="414" cy="322" rx="16" ry="7" fill="#8E93A8" opacity=".85"/>
+      
+              <!-- mouth -->
+              <g id="bMouth">
+                <path class="mouth-smile" d="M338 414 C346 436 372 444 392 430" fill="none" stroke="#393A60" stroke-width="6" stroke-linecap="round"/>
+                <path class="mouth-smile" d="M330 404 C326 414 330 420 338 414" fill="none" stroke="#393A60" stroke-width="6" stroke-linecap="round"/>
+                <g class="mouth-open">
+                  <path d="M332 408 C344 404 392 406 404 414 C402 444 384 458 366 456 C346 454 332 436 332 408 Z" fill="#7A2E3A" stroke="#393A60" stroke-width="5" stroke-linejoin="round"/>
+                  <path d="M346 438 C356 430 382 430 394 440 C388 452 376 456 366 455 C356 454 348 448 346 438 Z" fill="#F28B9A"/>
+                </g>
+                <g class="mouth-o">
+                  <ellipse cx="366" cy="430" rx="18" ry="22" fill="#7A2E3A" stroke="#393A60" stroke-width="5"/>
+                  <ellipse cx="366" cy="440" rx="10" ry="7" fill="#F28B9A"/>
+                </g>
+              </g>
+            </g>
+          </g>
+        </g>
+      </svg>
+    </div>
+  </div>
+
 <main class="hud-layer">
   <div class="hud-bottom">
     <div class="dance-picker hidden" id="dancePicker" role="group" aria-label="Choose a Dance Mode song">
@@ -308,14 +309,18 @@
       </div>
     </div>
 
+    <div class="dance-now hidden" id="danceNow" role="status" aria-live="polite">
+      <span class="dn-text" id="danceNowText">💃 Dancing</span>
+      <button class="dance-stop" id="danceNowStop" aria-label="Stop dancing"><span aria-hidden="true">⏹</span> Stop</button>
+    </div>
+
     <nav class="magic" id="twoButtons" aria-label="Dance and Game">
       <button class="magic-btn m-dance" id="danceBtn" aria-pressed="false" aria-expanded="false" aria-controls="dancePicker"><span class="mb-icon" aria-hidden="true">💃</span><span class="mb-text">Dance</span></button>
       <button class="magic-btn m-game" id="gameBtn"><span class="mb-icon" aria-hidden="true">🎈</span><span class="mb-text">Game</span></button>
     </nav>
 
-    <div class="status" id="status" aria-live="polite">Tap the mic or Bluey to talk</div>
-
     <div class="subtitles" id="subtitles" aria-live="polite">
+      <div class="status" id="status" aria-live="polite">Tap the mic to talk to Bluey</div>
       <div class="heard" id="heard"></div>
       <div class="reply" id="replyText">Wackadoo! Hi! Tap the microphone and let's play! 🎈</div>
     </div>
@@ -336,6 +341,7 @@
   </button>
   <button id="stopBtn" class="small-btn" title="Stop talking" aria-label="Stop talking">⏹</button>
 </footer>
+</div>
 
 <!-- settings -->
 <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
@@ -369,7 +375,7 @@
       <button id="saveSettingsBtn" type="button" class="btn primary">Save</button>
     </div>
     <button id="closeSettings" class="close-x" aria-label="Close">✕</button>
-    <p class="version-tag" id="versionTag">Talking Bluey v4.2</p>
+    <p class="version-tag" id="versionTag">Talking Bluey v4.3</p>
   </div>
 </div>
 
@@ -377,10 +383,23 @@
 <div id="gameOverlay" class="game-overlay hidden" role="dialog" aria-modal="true" aria-label="Keepy Uppy! Balloon Game">
   <div class="game-box">
     <div class="game-hud">
-      <span>🎈 Score: <b id="gameScore">0</b></span>
-      <span>⏱ <b id="gameTime">40</b>s</span>
-      <span id="gameLives">❤️❤️❤️</span>
+      <button id="gameBackBtn" class="small-btn game-back hidden" aria-label="Back to Games">‹ Games</button>
+      <span class="kh kh-keepy">🎈 Score: <b id="gameScore">0</b></span>
+      <span class="kh kh-keepy">⏱ <b id="gameTime">40</b>s</span>
+      <span class="kh kh-keepy" id="gameLives">❤️❤️❤️</span>
+      <span class="kh kh-title" id="miniGameTitle">🎮 Games</span>
       <button id="gameCloseBtn" class="small-btn" aria-label="Close game">✕</button>
+    </div>
+    <div id="gamesPicker" class="games-picker hidden" role="group" aria-label="Choose a game">
+      <h2 class="gp-title">🎮 Pick a game!</h2>
+      <div class="gp-grid gp-six">
+        <button class="gp-card gp-memory" data-game="memory"><span class="gp-icon" aria-hidden="true">🃏</span><span class="gp-name">Memory Match</span><span class="gp-desc">Find the pairs!</span></button>
+        <button class="gp-card gp-odd" data-game="odd"><span class="gp-icon" aria-hidden="true">🔎</span><span class="gp-name">Odd One Out</span><span class="gp-desc">Find the different one!</span></button>
+        <button class="gp-card gp-color" data-game="color"><span class="gp-icon" aria-hidden="true">🎨</span><span class="gp-name">Color &amp; Shape Match</span><span class="gp-desc">Match the picture!</span></button>
+        <button class="gp-card gp-pattern" data-game="pattern"><span class="gp-icon" aria-hidden="true">✨</span><span class="gp-name">Pattern Follow</span><span class="gp-desc">Copy the lights!</span></button>
+        <button class="gp-card gp-keepy" data-game="keepy"><span class="gp-icon" aria-hidden="true">🎈</span><span class="gp-name">Keepy Uppy</span><span class="gp-desc">Bounce the balloons!</span></button>
+        <button class="gp-card gp-xylo" data-game="xylo"><span class="gp-icon" aria-hidden="true">🎵</span><span class="gp-name">Magic Xylophone</span><span class="gp-desc">Tap and play music!</span></button>
+      </div>
     </div>
     <canvas id="gameCanvas" width="600" height="800"></canvas>
     <div class="game-start" id="gameStart">
@@ -390,9 +409,30 @@
         <button id="gameStartBtn" class="btn primary big">▶ Start</button>
       </div>
     </div>
+    <div id="quizGame" class="mini-game hidden">
+      <div class="mem-top"><span id="quizMsg">Round 1 of 5</span><span id="quizStars" class="quiz-stars"></span></div>
+      <div class="quiz-target hidden" id="quizTarget"></div>
+      <div class="quiz-grid" id="quizGrid"></div>
+    </div>
+    <div id="patternGame" class="mini-game hidden">
+      <div class="mem-top"><span id="patternMsg">Watch the lights!</span><span id="patternLevel" class="quiz-stars"></span></div>
+      <div class="pattern-grid" id="patternGrid"></div>
+    </div>
+    <div id="xyloGame" class="mini-game hidden">
+      <div class="xylo-top">
+        <button class="xylo-mode" id="xyloFollowBtn" aria-pressed="false">✨ Follow the Glow</button>
+        <button class="xylo-mode" id="xyloFreezeBtn" aria-pressed="false">🧊 Freeze!</button>
+        <span class="xylo-msg" id="xyloMsg">Tap the keys to play!</span>
+      </div>
+      <div class="xylo-keys" id="xyloKeys"></div>
+    </div>
+    <div id="memoryGame" class="mini-game hidden">
+      <div class="mem-top"><span id="memMsg">Find the matching pairs!</span><button class="xylo-mode" id="memAgainBtn">↻ Again</button></div>
+      <div class="mem-grid" id="memGrid"></div>
+    </div>
   </div>
 </div>
 
-<script src="app.js?v=20261230c"></script>
+<script src="app.js?v=20261231a"></script>
 </body>
 </html>

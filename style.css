@@ -595,3 +595,263 @@ select option, select optgroup{background:#fff; color:var(--navy)}
 @media (min-width:900px) and (min-aspect-ratio: 1/1){
   .bluey-figure{height:min(70dvh, 60vw)}
 }
+
+/* ===== v4.3: clean flex-column layout, zero overlap between Bluey and the HUD ===== */
+.bluey-stage{
+  display:flex; flex-direction:column;
+  cursor:default;
+}
+.bluey-stage > .yard-bg,
+.bluey-stage > .keepy-balloon,
+.bluey-stage > #skyFx,
+.bluey-stage > .stage-vignette,
+.bluey-stage > .sleepy-stars,
+.bluey-stage > .fx{position:absolute}
+#skyFx{position:absolute; inset:0; pointer-events:none; z-index:1}
+
+.topbar{flex:0 0 auto; position:relative; z-index:3}
+
+.bluey-hero{
+  flex:1 1 auto; min-height:0;
+  position:relative; z-index:2;
+  display:flex; align-items:flex-end; justify-content:center;
+  padding:30px 12px 4px;
+  pointer-events:none;
+}
+.bluey-figure{
+  position:relative; left:auto; bottom:auto; transform:none;
+  height:100%; max-height:100%;
+  width:auto; max-width:92vw;
+  aspect-ratio:640 / 900;
+  pointer-events:auto; cursor:pointer;
+  z-index:2;
+}
+#blueySvg{width:100%; height:100%; overflow:visible; display:block}
+
+.hud-layer{
+  flex:0 0 auto; position:relative; z-index:3;
+  padding:2px 12px 4px;
+}
+.hud-bottom{gap:5px}
+.controls{flex:0 0 auto; position:relative; z-index:3; padding:6px 12px max(8px, env(safe-area-inset-bottom))}
+
+/* status tucked inside the speech bubble */
+.subtitles{padding:6px 12px 7px}
+.status{
+  display:inline-block; background:none; box-shadow:none; padding:0; margin:0 0 1px;
+  font-size:.76rem; font-weight:700; color:var(--navy-soft); backdrop-filter:none;
+}
+.reply{font-size:.98rem; line-height:1.32}
+.magic-btn{padding:6px 18px; font-size:.94rem}
+.mic-btn{width:56px; height:56px}
+
+/* compact dance picker */
+.dance-picker{padding:6px 8px 7px; border-radius:16px}
+.dp-title{font-size:.86rem; margin-bottom:4px}
+.dance-pill, .dance-stop{font-size:.82rem; padding:5px 11px}
+
+/* slim "Dancing: … · Stop" pill */
+.dance-now{
+  display:inline-flex; align-items:center; gap:8px;
+  background:rgba(255,255,255,.9); border:2px solid var(--card-border);
+  border-radius:999px; padding:3px 4px 3px 13px;
+  box-shadow:0 4px 12px rgba(22,50,92,.16);
+  font-weight:800; font-size:.86rem; color:var(--navy);
+}
+.dance-now.hidden{display:none}
+.dance-now .dance-stop{padding:4px 11px}
+
+.keepy-balloon{top:max(64px, 9%); right:7%}
+
+@media (max-width:520px){
+  .bluey-figure{height:100%; max-height:100%; bottom:auto}
+  .bluey-hero{padding:24px 8px 3px}
+  .keepy-balloon{right:4%; top:max(58px, 9%); width:50px}
+  .mic-btn{width:52px; height:52px}
+  .controls{gap:6px; padding-left:8px; padding-right:8px}
+}
+@media (min-width:900px) and (min-aspect-ratio: 1/1){
+  .bluey-figure{height:100%; max-height:100%}
+}
+/* short landscape (iPad landscape in Chrome, phones sideways) */
+@media (max-height:680px){
+  .topbar{padding-top:max(6px, env(safe-area-inset-top)); padding-bottom:2px}
+  .bluey-hero{padding-top:18px}
+  .hud-bottom{gap:4px}
+  .subtitles{padding:4px 12px 5px}
+  .reply{font-size:.92rem}
+  .magic-btn{padding:5px 16px}
+  .mic-btn{width:48px; height:48px}
+  .controls{padding-top:4px; padding-bottom:max(4px, env(safe-area-inset-bottom))}
+  .dance-picker .dp-pills{gap:5px}
+}
+/* v4.3 phone: keep the bottom bar on ONE row so Bluey keeps the space */
+@media (max-width:520px){
+  .controls{flex-wrap:nowrap; gap:5px}
+  .type-form{flex:1 1 auto; min-width:0}
+  .type-form input{font-size:.86rem; padding:7px 8px}
+  .send-btn{width:38px; height:40px}
+  .hf-btn{padding:6px 8px; height:40px}
+  .controls .small-btn{width:38px; height:40px}
+  .brand{white-space:nowrap; font-size:1rem}
+  .top-controls select{max-width:44vw}
+}
+
+/* ===== v4.3: Games picker + Bubble Pop, Magic Xylophone, Memory Match ===== */
+.game-back{width:auto !important; padding:0 12px; font:inherit; font-weight:800; font-size:.9rem; white-space:nowrap}
+.game-back.hidden{display:none}
+.kh.hidden{display:none}
+.kh-title{font-weight:900; font-size:1.05rem}
+.games-picker{
+  position:absolute; inset:54px 0 0 0; z-index:4;
+  background:linear-gradient(180deg,#7AD7F0 0%,#BDEBFF 60%,#C9F0A8 100%);
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  padding:14px; overflow:auto;
+}
+.games-picker.hidden{display:none}
+.gp-title{margin:0 0 12px; color:var(--navy); font-size:1.5rem; font-weight:900}
+.gp-grid{display:grid; grid-template-columns:1fr 1fr; gap:12px; width:min(420px,100%)}
+.gp-card{
+  font:inherit; cursor:pointer; color:var(--navy);
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
+  min-height:140px; padding:12px 8px; border-radius:22px;
+  border:4px solid #fff; background:rgba(255,255,255,.92);
+  box-shadow:0 8px 20px rgba(22,50,92,.2);
+  transition:transform .12s;
+  touch-action:manipulation;
+}
+.gp-card:active{transform:scale(.96)}
+.gp-icon{font-size:2.8rem; line-height:1}
+.gp-name{font-weight:900; font-size:1.08rem}
+.gp-desc{font-size:.82rem; font-weight:700; color:var(--navy-soft)}
+.gp-keepy{background:linear-gradient(160deg,#FFF,#FFE3E1)}
+.gp-bubble{background:linear-gradient(160deg,#FFF,#DDF4FF)}
+.gp-xylo{background:linear-gradient(160deg,#FFF,#FFF3CC)}
+.gp-memory{background:linear-gradient(160deg,#FFF,#E6F8DC)}
+
+.mini-game{position:absolute; inset:54px 0 0 0; z-index:3; display:flex; flex-direction:column; overflow:hidden}
+.mini-game.hidden{display:none}
+#bubbleCanvas{flex:1; width:100%; height:100%; display:block; touch-action:none}
+
+.xylo-top, .mem-top{
+  display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap;
+  padding:8px 10px; background:rgba(255,255,255,.75); font-weight:800; color:var(--navy);
+}
+.xylo-mode{
+  font:inherit; font-weight:800; font-size:.9rem; cursor:pointer;
+  border:2px solid rgba(45,140,255,.35); background:#fff; color:var(--navy);
+  border-radius:999px; padding:8px 14px; min-height:42px; touch-action:manipulation;
+}
+.xylo-mode.on{background:linear-gradient(135deg,#2D8CFF,#1B65C7); color:#fff; border-color:#1B65C7}
+.xylo-msg{font-size:.92rem; min-width:120px; text-align:center}
+.xylo-keys{
+  flex:1; min-height:0; display:flex; align-items:flex-end; justify-content:center; gap:6px;
+  padding:10px 10px 16px;
+  background:linear-gradient(180deg,#8EDCFF 0%,#C8F0FF 70%,#B6E88A 100%);
+}
+.xylo-key{
+  flex:1 1 0; max-width:70px; border:3px solid rgba(22,50,92,.55); border-radius:12px 12px 18px 18px;
+  cursor:pointer; position:relative; padding:0; touch-action:manipulation;
+  box-shadow:0 8px 0 rgba(22,50,92,.25), 0 12px 18px rgba(22,50,92,.2);
+  transition:transform .08s, box-shadow .08s, filter .15s;
+  display:flex; align-items:flex-end; justify-content:center; padding-bottom:10px;
+  font:inherit; font-weight:900; color:rgba(255,255,255,.95); font-size:1.1rem; text-shadow:0 1px 2px rgba(0,0,0,.3);
+}
+.xylo-key::before, .xylo-key::after{
+  content:""; position:absolute; left:50%; width:12px; height:12px; margin-left:-6px; border-radius:50%;
+  background:rgba(255,255,255,.85); border:2px solid rgba(22,50,92,.45);
+}
+.xylo-key::before{top:10px}
+.xylo-key::after{bottom:34px}
+.xylo-key.hit{transform:translateY(6px); box-shadow:0 2px 0 rgba(22,50,92,.25)}
+.xylo-key.glow{filter:brightness(1.25); outline:6px solid #FFF36B; outline-offset:2px; animation:keyGlow .6s ease-in-out infinite alternate}
+@keyframes keyGlow{from{outline-color:#FFF36B}to{outline-color:#fff}}
+.xylo-key.frozen{filter:grayscale(.2) brightness(1.1)}
+
+.mem-top{justify-content:space-between}
+#memMsg{flex:1; text-align:center}
+.mem-grid{
+  flex:1; min-height:0; display:grid; grid-template-columns:repeat(4, 1fr); grid-template-rows:repeat(2, 1fr);
+  gap:10px; padding:12px;
+  background:linear-gradient(180deg,#8EDCFF 0%,#C8F0FF 70%,#B6E88A 100%);
+}
+.mem-card{position:relative; perspective:800px; border:none; background:none; padding:0; cursor:pointer; touch-action:manipulation; min-height:80px}
+.mem-inner{position:absolute; inset:0; transition:transform .45s; transform-style:preserve-3d}
+.mem-card.flipped .mem-inner, .mem-card.matched .mem-inner{transform:rotateY(180deg)}
+.mem-face{
+  position:absolute; inset:0; border-radius:18px; border:4px solid #fff;
+  display:flex; align-items:center; justify-content:center;
+  backface-visibility:hidden; -webkit-backface-visibility:hidden;
+  box-shadow:0 6px 14px rgba(22,50,92,.22);
+  font-size:clamp(2.2rem, 9vw, 4.2rem);
+}
+.mem-back{background:linear-gradient(145deg,#2D8CFF,#1B65C7); color:#fff}
+.mem-front{background:#fff; transform:rotateY(180deg)}
+.mem-card.matched .mem-front{background:#E6F8DC; border-color:#6CC24A}
+.mem-card.shake .mem-inner{animation:memShake .4s}
+@keyframes memShake{25%{transform:rotateY(180deg) translateX(-6px)}75%{transform:rotateY(180deg) translateX(6px)}}
+
+@media (max-width:520px){
+  .gp-card{min-height:120px}
+  .gp-icon{font-size:2.3rem}
+  .xylo-keys{gap:4px; padding:8px 6px 12px}
+  .mem-grid{gap:7px; padding:8px}
+}
+@media (max-height:680px) and (orientation:landscape){
+  .games-picker{padding:8px}
+  .gp-title{margin-bottom:6px; font-size:1.2rem}
+  .gp-grid{grid-template-columns:repeat(4, 1fr); width:100%}
+  .gp-card{min-height:110px}
+}
+
+/* v4.3: six-game picker + quiz & pattern games */
+.gp-six{grid-template-columns:repeat(3, 1fr); width:min(640px,100%); gap:10px}
+.gp-six .gp-card{min-height:150px}
+.gp-odd{background:linear-gradient(160deg,#FFF,#DDF4FF)}
+.gp-color{background:linear-gradient(160deg,#FFF,#FFE6F3)}
+.gp-pattern{background:linear-gradient(160deg,#FFF,#EDE4FF)}
+.quiz-stars{font-size:1.1rem; letter-spacing:1px}
+.quiz-target{
+  align-self:center; margin:10px auto 0; min-width:180px; padding:8px 22px;
+  background:#fff; border:4px solid #FFD166; border-radius:22px; text-align:center;
+  box-shadow:0 6px 16px rgba(22,50,92,.18); color:var(--navy); font-weight:900;
+}
+.quiz-target.hidden{display:none}
+.quiz-target .qt-icon{font-size:clamp(3rem, 11vw, 5rem); line-height:1.1; display:block}
+.quiz-target .qt-label{font-size:1rem}
+.quiz-grid, .pattern-grid{
+  flex:1; min-height:0; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr;
+  gap:12px; padding:12px;
+  background:linear-gradient(180deg,#8EDCFF 0%,#C8F0FF 70%,#B6E88A 100%);
+}
+#quizGame, #patternGame{background:linear-gradient(180deg,#8EDCFF 0%,#C8F0FF 70%,#B6E88A 100%)}
+.quiz-tile{
+  font:inherit; cursor:pointer; border:5px solid #fff; border-radius:24px; background:#fff;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
+  box-shadow:0 8px 18px rgba(22,50,92,.2); touch-action:manipulation; transition:transform .1s;
+  font-size:clamp(3rem, 12vw, 5.6rem); line-height:1; min-height:80px; padding:6px;
+}
+.quiz-tile:active{transform:scale(.95)}
+.quiz-tile .qz-label{font-size:1rem; font-weight:900; color:var(--navy)}
+.quiz-tile.good{outline:7px solid #6CC24A; animation:qzPop .45s}
+.quiz-tile.bad{outline:7px solid #FF5E5B; animation:memShake .4s}
+@keyframes qzPop{50%{transform:scale(1.08)}}
+.pattern-pad{
+  border:5px solid rgba(255,255,255,.9); border-radius:28px; cursor:pointer; touch-action:manipulation;
+  box-shadow:0 8px 18px rgba(22,50,92,.22); opacity:.72; transition:opacity .12s, transform .1s, filter .12s;
+  font-size:clamp(2.6rem, 10vw, 4.6rem);
+}
+.pattern-pad.lit{opacity:1; filter:brightness(1.35); transform:scale(1.04); box-shadow:0 0 0 8px #FFF36B, 0 8px 22px rgba(22,50,92,.3)}
+@media (max-width:560px){
+  .gp-six{grid-template-columns:1fr 1fr}
+  .gp-six .gp-card{min-height:112px}
+  .gp-six .gp-icon{font-size:2.2rem}
+  .gp-six .gp-desc{display:none}
+}
+@media (max-height:680px) and (orientation:landscape){
+  .gp-six{grid-template-columns:repeat(3, 1fr); width:min(720px,100%)}
+  .gp-six .gp-card{min-height:100px}
+  .gp-six .gp-desc{display:block}
+}
+
+#gameCanvas.hidden{display:none}

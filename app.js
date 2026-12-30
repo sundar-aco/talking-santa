@@ -1163,19 +1163,20 @@
     if (inGesture()) { speechPrimed = false; unlockAudio(); }
   }
 
-  var IS_IOS = /iP(hone|ad|od)/.test(navigator.platform || "") || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ||
-               (/iPhone|iPad|iPod/.test(navigator.userAgent));
+  // Modern iPadOS reports "Macintosh" in the UA; detect it via touch points. Chrome on iOS always includes "CriOS".
+  var IS_IOS_CHROME = /CriOS/i.test(navigator.userAgent);
+  var IS_IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1) ||
+               (/iP(hone|ad|od)/.test(navigator.platform || ""));
   ["pointerdown", "touchend", "touchstart", "keydown", "mousedown", "click"].forEach(function (ev) {
     window.addEventListener(ev, function () { lastGestureAt = Date.now(); unlockAudio(); }, { passive: true, capture: true });
   });
 
-  var IS_IOS_CHROME = IS_IOS && /CriOS/i.test(navigator.userAgent);
   function getSR() { return window.SpeechRecognition || window.webkitSpeechRecognition || null; }
   function hasMediaRecorder() {
     return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && typeof window.MediaRecorder !== "undefined");
   }
   function idleStatus() {
-    return (getSR() || hasMediaRecorder()) ? "Tap the mic or Bluey to talk" : "Type a message to Bluey below";
+    return (getSR() || hasMediaRecorder()) ? "Tap the mic to talk to Bluey" : "Type a message to Bluey below";
   }
 
   // ---------- main turn ----------
@@ -1328,26 +1329,70 @@
     return true;
   }
 
+  var iosNoSpeechCount = 0;
   function scheduleRestart(delay) {
     if (!handsFree) return;
+    if (IS_IOS || IS_IOS_CHROME) {
+      // iPhone/iPad: never automatically reopen the microphone (it can re-trigger the mic prompt).
+      handsFree = false;
+      updateHandsFreeUI();
+      if (!busy) setStatus("Tap the mic to talk to Bluey");
+      return;
+    }
     clearTimeout(restartTimer);
     restartTimer = setTimeout(function () {
       if (handsFree && !busy && !listening) beginVoiceCapture();
     }, delay || 350);
   }
 
+  // v4.3: keep ONE microphone stream for the whole session. On iPad/iPhone, stopping the
+  // tracks and asking getUserMedia again makes the browser show the mic prompt every turn.
+  // Between turns we only mute the tracks (track.enabled = false).
+  var cachedMicStream = null;
+  var micRequestPending = false;
+  function micStreamLive(stream) {
+    if (!stream) return false;
+    try {
+      var tracks = stream.getTracks();
+      if (!tracks.length) return false;
+      for (var i = 0; i < tracks.length; i++) if (tracks[i].readyState !== "live") return false;
+      return true;
+    } catch (e) { return false; }
+  }
+  function setMicTracksEnabled(on) {
+    if (!cachedMicStream) return;
+    try {
+      var tracks = cachedMicStream.getTracks();
+      for (var i = 0; i < tracks.length; i++) { try { tracks[i].enabled = !!on; } catch (e) {} }
+    } catch (e) {}
+  }
+  function getMicStream() {
+    if (micStreamLive(cachedMicStream)) {
+      setMicTracksEnabled(true);
+      return Promise.resolve(cachedMicStream);
+    }
+    if (cachedMicStream) {
+      try { cachedMicStream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); } catch (e) {}
+      cachedMicStream = null;
+    }
+    micRequestPending = true;
+    return navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      micRequestPending = false;
+      cachedMicStream = stream;
+      return stream;
+    }, function (err) { micRequestPending = false; throw err; });
+  }
   function releaseMediaStream() {
     clearInterval(mediaSilenceTimer); mediaSilenceTimer = null;
     clearTimeout(mediaMaxTimer); mediaMaxTimer = null;
     if (mediaSourceNode) { try { mediaSourceNode.disconnect(); } catch (e) {} mediaSourceNode = null; }
-    if (mediaStream) {
-      try {
-        var tracks = mediaStream.getTracks();
-        for (var i = 0; i < tracks.length; i++) { try { tracks[i].stop(); } catch (e) {} }
-      } catch (e) {}
-      mediaStream = null;
-    }
+    // Mute (do NOT stop) so the next tap reuses the same permission without a new prompt.
+    setMicTracksEnabled(false);
+    mediaStream = null;
   }
+  window.addEventListener("pagehide", function () {
+    if (cachedMicStream) { try { cachedMicStream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); } catch (e) {} cachedMicStream = null; }
+  });
 
   function stopAudioCapture(sendAudio) {
     mediaSendOnStop = !!sendAudio;
@@ -1384,9 +1429,11 @@
     mediaChunks = [];
     setState("listening");
     setStatus("Starting microphone...");
-    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+    if (micRequestPending) return;
+    getMicStream().then(function (stream) {
       if (busy) {
-        stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+        setMicTracksEnabled(false);
+        setState("idle");
         return;
       }
       mediaStream = stream;
@@ -1537,7 +1584,10 @@
         showReply("Speech recognition isn't available right now. You can type your message to Bluey below!", true);
         setStatus(idleStatus());
       }
-      else if (e === "no-speech") { if (!handsFree) setStatus("Bluey didn't hear anything. Tap the mic and try again."); }
+      else if (e === "no-speech") {
+        if (!handsFree) setStatus("Bluey didn't hear anything. Tap the mic and try again.");
+        else if (IS_IOS || IS_IOS_CHROME) { iosNoSpeechCount++; }
+      }
       else if (e !== "aborted") { if (!handsFree) setStatus("Sorry, Bluey couldn't hear that (" + e + "). Try again."); }
     };
     recog.onend = function () {
@@ -1612,8 +1662,18 @@
   }
 
   micBtn.addEventListener("click", startListening);
-  blueyWrap.addEventListener("click", startListening);
-  blueyWrap.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); startListening(); } });
+  // v4.3: tapping the yard/Bluey must NEVER open the microphone. Only the red mic button does.
+  (function () {
+    var fig = document.querySelector(".bluey-figure");
+    if (!fig) return;
+    fig.setAttribute("title", "Tap Bluey to say hi");
+    fig.addEventListener("click", function () {
+      unlockAudio();
+      if (blueyWrap.classList.contains("act-dance")) return;
+      if (state === "listening" || state === "thinking") return;
+      playAction(Math.random() < 0.5 ? "wave" : "laugh");
+    });
+  })();
   hfBtn.addEventListener("click", toggleHandsFree);
   stopBtn.addEventListener("click", function () {
     turnToken++;
@@ -1792,12 +1852,24 @@
     dancePicker.classList.toggle("hidden", !open);
     if (danceBtn) danceBtn.setAttribute("aria-expanded", open ? "true" : "false");
   }
+  var DANCE_NAMES = { dancemode: "Dance Mode", keepyuppy: "Keepy Uppy Beat", grannies: "Grannies Groove", freeze: "Freeze Dance", sleepytime: "Sleepytime" };
+  var danceNow = $("danceNow"), danceNowText = $("danceNowText"), danceNowStop = $("danceNowStop");
+  function showDanceNow(style) {
+    if (!danceNow) return;
+    if (style) {
+      if (danceNowText) danceNowText.textContent = "💃 Dancing: " + (DANCE_NAMES[style] || "Dance Mode");
+      danceNow.classList.remove("hidden");
+    } else {
+      danceNow.classList.add("hidden");
+    }
+  }
   function stopDance() {
     clearTimeout(danceBtnTimer); danceBtnTimer = null;
     stopDanceMusic();
     if (blueyWrap.classList.contains("act-dance")) clearAction();
     setDanceBtn(false);
     highlightDancePill(null);
+    showDanceNow(null);
   }
   function startDance(style) {
     style = DANCE_TUNES[style] ? style : "dancemode";
@@ -1807,6 +1879,8 @@
     playAction("dance", { soft: false, style: style });
     setDanceBtn(true);
     highlightDancePill(style);
+    setPickerOpen(false);      // collapse the picker so Bluey dances unobstructed
+    showDanceNow(style);
     danceBtnTimer = setTimeout(function () { danceBtnTimer = null; setDanceBtn(false); highlightDancePill(null); }, ACTION_MS.dance + 600);
   }
   if (danceBtn) danceBtn.addEventListener("click", function () {
@@ -1824,9 +1898,10 @@
     if (currentDanceStyle() === style && blueyWrap.classList.contains("act-dance")) { stopDance(); return; }
     startDance(style);   // starts, or switches smoothly to the new dance & tune
   });
-  if (danceStopBtn) danceStopBtn.addEventListener("click", function () { stopDance(); });
-  document.addEventListener("bluey:danceend", function () { clearTimeout(danceBtnTimer); danceBtnTimer = null; setDanceBtn(false); highlightDancePill(null); });
-  document.addEventListener("bluey:stop", function () { clearTimeout(danceBtnTimer); danceBtnTimer = null; setDanceBtn(false); highlightDancePill(null); });
+  if (danceStopBtn) danceStopBtn.addEventListener("click", function () { stopDance(); setPickerOpen(false); });
+  if (danceNowStop) danceNowStop.addEventListener("click", function () { stopDance(); setPickerOpen(false); });
+  document.addEventListener("bluey:danceend", function () { clearTimeout(danceBtnTimer); danceBtnTimer = null; setDanceBtn(false); highlightDancePill(null); showDanceNow(null); });
+  document.addEventListener("bluey:stop", function () { clearTimeout(danceBtnTimer); danceBtnTimer = null; setDanceBtn(false); highlightDancePill(null); showDanceNow(null); });
 
   // ================= v4.0: Game button - Keepy Uppy! Balloon Game =================
   (function initKeepyUppy() {
@@ -1860,7 +1935,10 @@
       stopSpeaking();
       turnOffHandsFree();
       ov.classList.remove("hidden");
+      showKeepyIntro();
       $("gameStart").classList.remove("hidden");
+    }
+    function showKeepyIntro() {
       $("gamePanelTitle").textContent = "🎈 Keepy Uppy!";
       $("gamePanelText").textContent = "Move Bluey with your finger, mouse, or arrow keys. Bounce colorful balloons (+10 pts, golden star balloon +25 pts!) and dodge prickly pinecones and mud splats!";
       $("gameStartBtn").textContent = "▶ Start";
@@ -2050,13 +2128,397 @@
       if (e.key === "ArrowLeft") G.blueyX = Math.max(54, G.blueyX - 42);
       if (e.key === "ArrowRight") G.blueyX = Math.min(546, G.blueyX + 42);
     });
-    var gameBtn = $("gameBtn");
-    if (gameBtn) gameBtn.addEventListener("click", openGame);
     $("gameStartBtn").addEventListener("click", startGame);
     $("gameCloseBtn").addEventListener("click", closeGame);
     $("gameCloseBtn").addEventListener("pointerup", function (e) { if (e.pointerType !== "mouse") closeGame(); });
     gc.addEventListener("lostpointercapture", function () { dragging = false; });
-    window.BlueyGameTest = { state: function () { return { running: G.running, score: G.score, time: G.time, lives: G.lives, x: G.blueyX, items: G.items.length }; } };
+    window.BlueyGameTest = { showIntro: showKeepyIntro, halt: function () { G.running = false; cancelAnimationFrame(G.raf); }, state: function () { return { running: G.running, score: G.score, time: G.time, lives: G.lives, x: G.blueyX, items: G.items.length }; } };
+  })();
+
+
+  // ================= v4.3: Games picker + 6 games =================
+  (function initGamesHub() {
+    var ov = $("gameOverlay");
+    if (!ov) return;
+    var picker = $("gamesPicker"), backBtn = $("gameBackBtn"), titleEl = $("miniGameTitle");
+    var keepyCanvas = $("gameCanvas"), keepyStart = $("gameStart");
+    var views = { quiz: $("quizGame"), pattern: $("patternGame"), xylo: $("xyloGame"), memory: $("memoryGame") };
+    var current = "picker";
+    var TITLES = { picker: "🎮 Games", keepy: "🎈 Keepy Uppy", memory: "🃏 Memory Match", odd: "🔎 Odd One Out", color: "🎨 Color & Shape Match", pattern: "✨ Pattern Follow", xylo: "🎵 Magic Xylophone" };
+
+    function tone(freq, dur, type, gain, delay) {
+      try {
+        var ctx = ensureAudioCtx(); if (!ctx) return;
+        var t0 = ctx.currentTime + (delay || 0);
+        var o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = type || "sine"; o.frequency.setValueAtTime(freq, t0);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(gain || 0.25, t0 + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + (dur || 0.4));
+        o.connect(g); g.connect(ctx.destination);
+        o.start(t0); o.stop(t0 + (dur || 0.4) + 0.05);
+      } catch (e) {}
+    }
+    function cheer() { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, 0.35, "triangle", 0.22, i * 0.11); }); }
+    function oops() { tone(220, 0.25, "sine", 0.15); }
+    function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+
+    function setHud(mode) {
+      var keepy = mode === "keepy";
+      var khs = ov.querySelectorAll(".kh-keepy");
+      for (var i = 0; i < khs.length; i++) khs[i].classList.toggle("hidden", !keepy);
+      if (titleEl) { titleEl.classList.toggle("hidden", keepy); titleEl.textContent = TITLES[mode] || "🎮 Games"; }
+      if (backBtn) backBtn.classList.toggle("hidden", mode === "picker");
+    }
+    function hideAll() {
+      stopKeepy();
+      stopXylo();
+      stopPattern();
+      if (picker) picker.classList.add("hidden");
+      keepyCanvas.classList.add("hidden");
+      keepyStart.classList.add("hidden");
+      Object.keys(views).forEach(function (k) { if (views[k]) views[k].classList.add("hidden"); });
+    }
+    function stopKeepy() {
+      // stop the Keepy Uppy loop without closing the overlay
+      try {
+        var st = window.BlueyGameTest && window.BlueyGameTest.state();
+        if (st && st.running) window.BlueyGameTest.halt();
+      } catch (e) {}
+    }
+    function showPicker() {
+      hideAll();
+      current = "picker";
+      if (picker) picker.classList.remove("hidden");
+      setHud("picker");
+    }
+    function openHub() {
+      stopDance(); stopSpeaking(); turnOffHandsFree();
+      ov.classList.remove("hidden");
+      showPicker();
+    }
+    function guardClicks() {
+      var until = Date.now() + 400;
+      document.addEventListener("click", function guard(ev) {
+        if (Date.now() < until) { ev.stopPropagation(); ev.preventDefault(); }
+      }, { capture: true, once: true });
+    }
+    function closeHub() {
+      if (ov.classList.contains("hidden")) return;
+      hideAll();
+      ov.classList.add("hidden");
+      guardClicks();
+    }
+
+    function launch(game) {
+      unlockAudio();
+      hideAll();
+      current = game;
+      setHud(game);
+      if (game === "keepy") {
+        keepyCanvas.classList.remove("hidden");
+        window.BlueyGameTest.showIntro();
+        keepyStart.classList.remove("hidden");
+      } else if (game === "memory") { views.memory.classList.remove("hidden"); startMemory(); }
+      else if (game === "odd" || game === "color") { views.quiz.classList.remove("hidden"); startQuiz(game); }
+      else if (game === "pattern") { views.pattern.classList.remove("hidden"); startPattern(); }
+      else if (game === "xylo") { views.xylo.classList.remove("hidden"); startXylo(); }
+    }
+
+    if (picker) picker.addEventListener("click", function (e) {
+      var card = e.target && e.target.closest ? e.target.closest(".gp-card") : null;
+      if (card) launch(card.getAttribute("data-game"));
+    });
+    if (backBtn) {
+      backBtn.addEventListener("click", function () { showPicker(); });
+      backBtn.addEventListener("pointerup", function (e) { if (e.pointerType !== "mouse") { e.preventDefault(); showPicker(); } });
+    }
+    var closeBtn = $("gameCloseBtn");
+    if (closeBtn) {
+      closeBtn.addEventListener("click", function (e) { e.stopPropagation(); closeHub(); });
+      closeBtn.addEventListener("pointerup", function (e) { if (e.pointerType !== "mouse") { e.preventDefault(); closeHub(); } });
+    }
+
+    // ---------- Memory Match ----------
+    var MEM_ICONS = ["🎈", "🐾", "⭐", "🌈", "🎵", "🦋"];
+    var mem = { first: null, lock: false, matched: 0, moves: 0 };
+    function startMemory() {
+      var grid = $("memGrid"); if (!grid) return;
+      grid.innerHTML = "";
+      mem.first = null; mem.lock = false; mem.matched = 0;
+      $("memMsg").textContent = "Find the matching pairs!";
+      var icons = shuffle(MEM_ICONS).slice(0, 4);
+      shuffle(icons.concat(icons)).forEach(function (ic) {
+        var b = document.createElement("button");
+        b.className = "mem-card"; b.setAttribute("data-icon", ic); b.setAttribute("aria-label", "Card");
+        b.innerHTML = '<span class="mem-inner"><span class="mem-face mem-back">🐾</span><span class="mem-face mem-front">' + ic + '</span></span>';
+        b.addEventListener("click", function () { flipCard(b); });
+        grid.appendChild(b);
+      });
+    }
+    function flipCard(b) {
+      if (mem.lock || b.classList.contains("flipped") || b.classList.contains("matched")) return;
+      unlockAudio();
+      b.classList.add("flipped");
+      tone(660, 0.15, "sine", 0.18);
+      if (!mem.first) { mem.first = b; return; }
+      var a = mem.first; mem.first = null;
+      if (a.getAttribute("data-icon") === b.getAttribute("data-icon")) {
+        a.classList.add("matched"); b.classList.add("matched");
+        mem.matched++;
+        setTimeout(function () { tone(784, 0.2, "triangle", 0.22); tone(1047, 0.3, "triangle", 0.22, 0.12); }, 250);
+        if (mem.matched === 4) {
+          $("memMsg").textContent = "🎉 Hooray! You found all the pairs!";
+          setTimeout(cheer, 500);
+          showReply("Hooray! You matched all the pairs in Memory Match! 🐾", false);
+        } else $("memMsg").textContent = "Yay! A match! Keep going!";
+      } else {
+        mem.lock = true;
+        setTimeout(function () {
+          a.classList.remove("flipped"); b.classList.remove("flipped");
+          mem.lock = false;
+          $("memMsg").textContent = "Try again! Find the matching pairs!";
+        }, 900);
+      }
+    }
+    if ($("memAgainBtn")) $("memAgainBtn").addEventListener("click", startMemory);
+
+    // ---------- Odd One Out + Color & Shape Match ----------
+    var ODD_SETS = [
+      ["🎈", "⭐"], ["🐶", "🐱"], ["🍎", "🍌"], ["🌸", "🌻"], ["🚗", "🚌"], ["⚽", "🏀"], ["🦋", "🐝"], ["🍓", "🍇"]
+    ];
+    var COLOR_ITEMS = [
+      { icon: "🎈", color: "#E53935", name: "Red Balloon" },
+      { icon: "⭐", color: "#F9A825", name: "Yellow Star" },
+      { icon: "🐾", color: "#1E88E5", name: "Blue Paw" },
+      { icon: "🍃", color: "#43A047", name: "Green Leaf" },
+      { icon: "💜", color: "#8E24AA", name: "Purple Heart" },
+      { icon: "🧡", color: "#FB8C00", name: "Orange Heart" }
+    ];
+    var quiz = { mode: "odd", round: 0, score: 0, answer: null, lock: false };
+    function startQuiz(mode) {
+      quiz.mode = mode; quiz.round = 0; quiz.score = 0;
+      nextQuizRound();
+    }
+    function quizStars() { $("quizStars").textContent = "⭐".repeat(quiz.score); }
+    function nextQuizRound() {
+      quiz.lock = false;
+      if (quiz.round >= 5) {
+        $("quizMsg").textContent = "🎉 All done! You got " + quiz.score + " of 5!";
+        $("quizGrid").innerHTML = "";
+        $("quizTarget").classList.add("hidden");
+        var again = document.createElement("button");
+        again.className = "btn primary big"; again.textContent = "↻ Play again";
+        again.style.gridColumn = "1 / span 2"; again.style.alignSelf = "center"; again.style.justifySelf = "center";
+        again.addEventListener("click", function () { startQuiz(quiz.mode); });
+        $("quizGrid").appendChild(again);
+        cheer();
+        showReply("Hooray! You got " + quiz.score + " of 5 in " + (quiz.mode === "odd" ? "Odd One Out" : "Color & Shape Match") + "! 🐾", false);
+        return;
+      }
+      quiz.round++;
+      $("quizMsg").textContent = "Round " + quiz.round + " of 5";
+      quizStars();
+      var grid = $("quizGrid"); grid.innerHTML = "";
+      var tiles = [];
+      if (quiz.mode === "odd") {
+        $("quizTarget").classList.add("hidden");
+        var set = ODD_SETS[Math.floor(Math.random() * ODD_SETS.length)];
+        var oddIdx = Math.floor(Math.random() * 4);
+        for (var i = 0; i < 4; i++) tiles.push({ icon: i === oddIdx ? set[1] : set[0], correct: i === oddIdx });
+      } else {
+        var picks = shuffle(COLOR_ITEMS).slice(0, 4);
+        var target = picks[Math.floor(Math.random() * 4)];
+        $("quizTarget").classList.remove("hidden");
+        $("quizTarget").innerHTML = '<span class="qt-icon">' + target.icon + '</span><span class="qt-label">Find the ' + target.name + '!</span>';
+        tiles = picks.map(function (p) { return { icon: p.icon, label: p.name, correct: p === target }; });
+      }
+      tiles.forEach(function (t) {
+        var b = document.createElement("button");
+        b.className = "quiz-tile";
+        b.innerHTML = t.icon + (t.label ? '<span class="qz-label">' + t.label + '</span>' : "");
+        b.setAttribute("aria-label", t.label || "tile");
+        b.addEventListener("click", function () { answerQuiz(b, t.correct); });
+        grid.appendChild(b);
+      });
+    }
+    function answerQuiz(b, correct) {
+      if (quiz.lock) return;
+      unlockAudio();
+      if (correct) {
+        quiz.lock = true; quiz.score++;
+        b.classList.add("good");
+        tone(880, 0.18, "triangle", 0.22); tone(1175, 0.25, "triangle", 0.2, 0.1);
+        $("quizMsg").textContent = "🎉 Yes! Great job!";
+        quizStars();
+        setTimeout(nextQuizRound, 900);
+      } else {
+        b.classList.add("bad"); oops();
+        $("quizMsg").textContent = "Almost! Try again 😊";
+        setTimeout(function () { b.classList.remove("bad"); }, 450);
+      }
+    }
+
+    // ---------- Pattern Follow (kid Simon) ----------
+    var PADS = [
+      { icon: "🎈", color: "#FF5E5B", freq: 392 },
+      { icon: "⭐", color: "#FFD166", freq: 494 },
+      { icon: "🐾", color: "#2D8CFF", freq: 587 },
+      { icon: "🍃", color: "#6CC24A", freq: 659 }
+    ];
+    var pat = { seq: [], pos: 0, level: 0, accepting: false, timers: [], best: 0 };
+    function stopPattern() { pat.timers.forEach(clearTimeout); pat.timers = []; pat.accepting = false; }
+    function buildPads() {
+      var g = $("patternGrid"); if (!g || g.childNodes.length) return;
+      PADS.forEach(function (p, i) {
+        var b = document.createElement("button");
+        b.className = "pattern-pad"; b.style.background = p.color; b.textContent = p.icon;
+        b.setAttribute("data-pad", String(i)); b.setAttribute("aria-label", "Pad " + (i + 1));
+        b.addEventListener("click", function () { tapPad(i); });
+        g.appendChild(b);
+      });
+    }
+    function lightPad(i, ms) {
+      var b = $("patternGrid").querySelector('[data-pad="' + i + '"]');
+      if (!b) return;
+      b.classList.add("lit"); tone(PADS[i].freq, Math.min(0.5, ms / 1000), "triangle", 0.25);
+      pat.timers.push(setTimeout(function () { b.classList.remove("lit"); }, ms * 0.7));
+    }
+    function startPattern() {
+      buildPads(); stopPattern();
+      pat.seq = []; pat.level = 0;
+      nextPatternLevel();
+    }
+    function nextPatternLevel() {
+      pat.level++;
+      pat.seq.push(Math.floor(Math.random() * 4));
+      pat.pos = 0; pat.accepting = false;
+      $("patternLevel").textContent = "Level " + pat.level;
+      $("patternMsg").textContent = "👀 Watch the lights!";
+      pat.seq.forEach(function (p, i) {
+        pat.timers.push(setTimeout(function () { lightPad(p, 600); }, 800 + i * 850));
+      });
+      pat.timers.push(setTimeout(function () { pat.accepting = true; $("patternMsg").textContent = "👉 Your turn! Tap them back!"; }, 800 + pat.seq.length * 850));
+    }
+    function tapPad(i) {
+      if (!pat.accepting) return;
+      unlockAudio();
+      lightPad(i, 350);
+      if (pat.seq[pat.pos] === i) {
+        pat.pos++;
+        if (pat.pos >= pat.seq.length) {
+          pat.accepting = false;
+          if (pat.level >= 6) {
+            $("patternMsg").textContent = "🎉 Amazing! You finished level " + pat.level + "!";
+            cheer();
+            showReply("Wackadoo! You copied the pattern all the way to level " + pat.level + "! 🐾", false);
+            pat.timers.push(setTimeout(startPattern, 3500));
+          } else {
+            $("patternMsg").textContent = "🎉 Great memory!";
+            tone(1047, 0.3, "triangle", 0.2, 0.2);
+            pat.timers.push(setTimeout(nextPatternLevel, 1200));
+          }
+        }
+      } else {
+        pat.accepting = false; oops();
+        $("patternMsg").textContent = "Good try! Watch again 😊";
+        pat.seq.pop(); pat.level--;
+        pat.timers.push(setTimeout(nextPatternLevel, 1400));
+      }
+    }
+
+    // ---------- Magic Xylophone ----------
+    var XYLO = [
+      { n: "C", f: 523.25, c: "#E53935" }, { n: "D", f: 587.33, c: "#FB8C00" }, { n: "E", f: 659.25, c: "#FDD835" }, { n: "F", f: 698.46, c: "#43A047" },
+      { n: "G", f: 783.99, c: "#00ACC1" }, { n: "A", f: 880.00, c: "#1E88E5" }, { n: "B", f: 987.77, c: "#5E35B1" }, { n: "C", f: 1046.5, c: "#D81B60" }
+    ];
+    var xy = { mode: "free", target: -1, hits: 0, timers: [], frozen: false };
+    function stopXylo() { xy.timers.forEach(clearTimeout); xy.timers = []; xy.mode = "free"; }
+    function xyloNote(i) {
+      try {
+        var ctx = ensureAudioCtx(); if (!ctx) return;
+        var t0 = ctx.currentTime;
+        [1, 3.9].forEach(function (mult, k) {
+          var o = ctx.createOscillator(), g = ctx.createGain();
+          o.type = "sine"; o.frequency.value = XYLO[i].f * mult;
+          g.gain.setValueAtTime(k ? 0.06 : 0.35, t0);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + (k ? 0.25 : 1.1));
+          o.connect(g); g.connect(ctx.destination); o.start(t0); o.stop(t0 + 1.2);
+        });
+      } catch (e) {}
+    }
+    function xyloKeyEl(i) { return $("xyloKeys").querySelector('[data-key="' + i + '"]'); }
+    function buildXylo() {
+      var box = $("xyloKeys"); if (!box || box.childNodes.length) return;
+      XYLO.forEach(function (k, i) {
+        var b = document.createElement("button");
+        b.className = "xylo-key"; b.setAttribute("data-key", String(i));
+        b.style.background = k.c; b.style.height = (96 - i * 5) + "%";
+        b.textContent = k.n; b.setAttribute("aria-label", "Xylophone key " + k.n);
+        b.addEventListener("pointerdown", function (e) { e.preventDefault(); hitXylo(i); });
+        box.appendChild(b);
+      });
+    }
+    function clearGlow() { for (var i = 0; i < 8; i++) { var k = xyloKeyEl(i); if (k) k.classList.remove("glow"); } }
+    function hitXylo(i) {
+      unlockAudio();
+      var k = xyloKeyEl(i);
+      if (k) { k.classList.add("hit"); setTimeout(function () { k.classList.remove("hit"); }, 140); }
+      xyloNote(i);
+      if (xy.mode === "follow") {
+        if (i === xy.target) {
+          xy.hits++;
+          $("xyloMsg").textContent = "🎉 Yes! ⭐ " + xy.hits;
+          tone(1319, 0.2, "triangle", 0.15, 0.15);
+          clearGlow();
+          xy.timers.push(setTimeout(nextGlow, 700));
+        } else $("xyloMsg").textContent = "Tap the glowing key! ✨";
+      } else if (xy.mode === "freeze") {
+        if (xy.frozen) { $("xyloMsg").textContent = "🧊 Freeze! Don't play yet!"; }
+      }
+    }
+    function nextGlow() {
+      if (xy.mode !== "follow") return;
+      clearGlow();
+      var n = Math.floor(Math.random() * 8);
+      if (n === xy.target) n = (n + 1) % 8;
+      xy.target = n;
+      var k = xyloKeyEl(n); if (k) k.classList.add("glow");
+      $("xyloMsg").textContent = "Tap the glowing key! ✨";
+    }
+    function setXyloMode(mode) {
+      xy.timers.forEach(clearTimeout); xy.timers = [];
+      xy.mode = mode; xy.frozen = false; clearGlow();
+      $("xyloFollowBtn").classList.toggle("on", mode === "follow");
+      $("xyloFreezeBtn").classList.toggle("on", mode === "freeze");
+      $("xyloFollowBtn").setAttribute("aria-pressed", mode === "follow" ? "true" : "false");
+      $("xyloFreezeBtn").setAttribute("aria-pressed", mode === "freeze" ? "true" : "false");
+      if (mode === "follow") { xy.hits = 0; xy.target = -1; nextGlow(); }
+      else if (mode === "freeze") freezeRound();
+      else $("xyloMsg").textContent = "Tap the keys to play!";
+    }
+    function freezeRound() {
+      if (xy.mode !== "freeze") return;
+      xy.frozen = false;
+      $("xyloMsg").textContent = "🎵 Play along!";
+      xy.timers.push(setTimeout(function () {
+        if (xy.mode !== "freeze") return;
+        xy.frozen = true; $("xyloMsg").textContent = "🧊 FREEZE!";
+        xy.timers.push(setTimeout(freezeRound, 2500));
+      }, 2500 + Math.random() * 2500));
+    }
+    function startXylo() { buildXylo(); setXyloMode("free"); }
+    if ($("xyloFollowBtn")) $("xyloFollowBtn").addEventListener("click", function () { setXyloMode(xy.mode === "follow" ? "free" : "follow"); });
+    if ($("xyloFreezeBtn")) $("xyloFreezeBtn").addEventListener("click", function () { setXyloMode(xy.mode === "freeze" ? "free" : "freeze"); });
+
+    window.BlueyGamesTest = { current: function () { return current; }, mem: function () { return mem; }, quiz: function () { return quiz; }, pat: function () { return { level: pat.level, seq: pat.seq.slice(), accepting: pat.accepting, pos: pat.pos }; }, xy: function () { return { mode: xy.mode, target: xy.target, hits: xy.hits }; } };
+
+    // Wire hub buttons: replace the old direct Keepy open/close handlers.
+    var gameBtn = $("gameBtn");
+    if (gameBtn) {
+      gameBtn.addEventListener("click", openHub);
+    }
+    window.BlueyGamesHub = { showPicker: showPicker, closeHub: closeHub, launch: launch };
   })();
 
   window.TalkingBluey = { speak: speak, stopSpeaking: stopSpeaking, callGemini: callGemini, friendlyError: friendlyError,
