@@ -7,15 +7,15 @@
 <meta name="theme-color" content="#38B6FF">
 <title>Talking Bluey</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐾</text></svg>">
-<link rel="stylesheet" href="style.css?v=20261231a">
+<link rel="stylesheet" href="style.css?v=20261231b">
 </head>
 <body>
 
 <!-- Full-window edge-to-edge animated Bluey backyard stage (no card frame) -->
 <div id="blueyWrap" class="bluey-stage state-idle">
   <picture class="yard-bg" aria-hidden="true">
-    <source srcset="heeler-yard.webp?v=20261231a" type="image/webp">
-    <img src="heeler-yard.png?v=20261231a" alt="" draggable="false">
+    <source srcset="heeler-yard.webp?v=20261231b" type="image/webp">
+    <img src="heeler-yard.png?v=20261231b" alt="" draggable="false">
   </picture>
   <svg class="keepy-balloon" viewBox="0 0 120 260" aria-hidden="true">
     <path class="balloon-string" d="M60 112 C52 150 70 190 58 250" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity=".9"/>
@@ -367,6 +367,26 @@
     <label for="pitchRange">Voice brightness (higher = brighter Bluey voice): <span id="pitchVal"></span></label>
     <input type="range" id="pitchRange" min="0.8" max="1.4" step="0.05">
     <p class="hint tip" id="voiceTip">Tip: With a free Gemini API key saved, Bluey speaks with a bright, cheerful voice in English, Tamil, Hindi, and other languages!</p>
+    <div class="sarvam-section" id="sarvamSection">
+      <div class="key-label-row"><label for="sarvamKeyInput">Sarvam AI API key <span class="opt-tag">(optional &mdash; best Tamil &amp; Indian-English voice)</span></label><span id="sarvamSavedBadge" class="key-badge" aria-live="polite"></span></div>
+      <div class="key-row">
+        <input id="sarvamKeyInput" type="password" placeholder="Paste your Sarvam AI API key here" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <button id="toggleSarvamKey" type="button" class="small-btn" title="Show / hide" aria-label="Show or hide Sarvam key">&#128065;</button>
+      </div>
+      <p class="hint">Saved automatically when you paste or type it. Stored only in this browser (localStorage), never in the app's files. When a Sarvam key is saved, Bluey talks with the Sarvam voice first.</p>
+      <label for="sarvamSpeakerSelect">Sarvam Voice</label>
+      <select id="sarvamSpeakerSelect">
+        <option value="kavitha">Kavitha &mdash; brightest, youngest girl voice (recommended)</option>
+        <option value="ritu">Ritu &mdash; expressive &amp; lively</option>
+        <option value="suhani">Suhani &mdash; bright &amp; pleasant</option>
+        <option value="ishita">Ishita &mdash; clear &amp; articulate</option>
+      </select>
+      <div class="sarvam-actions">
+        <button id="testSarvamBtn" type="button" class="btn secondary">&#128266; Test Sarvam voice</button>
+        <button id="clearSarvamKeyBtn" type="button" class="btn secondary">Remove Sarvam key</button>
+      </div>
+      <p id="sarvamMsg" class="settings-msg" aria-live="polite"></p>
+    </div>
     <p class="hint" id="voiceInfo"></p>
     <p id="settingsMsg" class="settings-msg" aria-live="polite"></p>
     <div class="modal-actions">
@@ -375,7 +395,7 @@
       <button id="saveSettingsBtn" type="button" class="btn primary">Save</button>
     </div>
     <button id="closeSettings" class="close-x" aria-label="Close">✕</button>
-    <p class="version-tag" id="versionTag">Talking Bluey v4.3</p>
+    <p class="version-tag" id="versionTag">Talking Bluey v4.4</p>
   </div>
 </div>
 
@@ -433,6 +453,6 @@
   </div>
 </div>
 
-<script src="app.js?v=20261231a"></script>
+<script src="app.js?v=20261231b"></script>
 </body>
 </html>

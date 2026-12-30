@@ -1,7 +1,7 @@
-/* Talking Bluey v4.0 - plain JS, no build step, no paid services.
+/* Talking Bluey v4.4 - plain JS, no build step, no paid services.
    Speech -> text : Web Speech API (SpeechRecognition) + MediaRecorder -> Gemini audio fallback
    Brain          : Google Gemini API (free tier), called from the browser with the user's own key
-   Text -> speech : Gemini native TTS (Leda) with lively online/browser fallback
+   Text -> speech : Sarvam AI Bulbul v3 (when a Sarvam key is saved), else Gemini native TTS (Leda), with lively online/browser fallback
    The API key is stored only in this browser's localStorage. */
 (function () {
   "use strict";
@@ -12,7 +12,9 @@
     model: "talkingBluey.model",
     voice: "talkingBluey.voiceOn",
     pitch: "talkingBluey.pitch",
-    online: "talkingBluey.onlineVoice"
+    online: "talkingBluey.onlineVoice",
+    sarvamKey: "talkingBluey.sarvamKey",
+    sarvamSpeaker: "talkingBluey.sarvamSpeaker"
   };
   var OLD_LS = {
     key: "talkingSanta.geminiKey",
@@ -66,6 +68,18 @@
     return s.replace(/[\s"'`]/g, "");
   }
 
+  // v4.4: Sarvam AI keys look like "sk_...". Strip spaces, quotes, zero-width characters and labels.
+  function cleanSarvamKey(k) {
+    var s = String(k || "")
+      .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, "")
+      .replace(/[\u2018\u2019\u201a\u201b\u2032]/g, "'")
+      .replace(/[\u201c\u201d\u201e\u201f\u2033]/g, '"');
+    var m = s.match(/sk_[0-9A-Za-z_\-]{8,}/);
+    if (m) return m[0];
+    return s.replace(/[\s"'`]/g, "");
+  }
+  var SARVAM_SPEAKERS = ["kavitha", "ritu", "suhani", "ishita"];
+
   // v4.0: Seamless migration from talkingSanta.* so an existing saved Gemini key works immediately.
   var migratedKey = cleanKey(lsGet(LS.key, "") || lsGet(OLD_LS.key, ""));
   var settings = {
@@ -74,8 +88,11 @@
     model: lsGet(LS.model, "") || lsGet(OLD_LS.model, MODELS[0]),
     voiceOn: (lsGet(LS.voice, "") || lsGet(OLD_LS.voice, "1")) === "1",
     pitch: parseFloat(lsGet(LS.pitch, "1.12")) || 1.12,
-    onlineVoice: lsGet(LS.online, "") || lsGet(OLD_LS.online, "gemini")
+    onlineVoice: lsGet(LS.online, "") || lsGet(OLD_LS.online, "gemini"),
+    sarvamKey: cleanSarvamKey(lsGet(LS.sarvamKey, "")),
+    sarvamSpeaker: lsGet(LS.sarvamSpeaker, "kavitha")
   };
+  if (SARVAM_SPEAKERS.indexOf(settings.sarvamSpeaker) === -1) settings.sarvamSpeaker = "kavitha";
   if (settings.pitch < 0.8 || settings.pitch > 1.4) settings.pitch = 1.12;
   if (settings.key) lsSet(LS.key, settings.key);
   if (MODELS.indexOf(settings.model) === -1) settings.model = MODELS[0];
@@ -1090,7 +1107,7 @@
     w2 = setTimeout(function () { if (token === speakToken && (ttsAudio.ended || ttsAudio.paused)) end(); }, 4000 + text.length * 160);
     var p = ttsAudio.play();
     if (p && p.catch) p.catch(function (e) { fail(e && e.name); });
-    window.__blueyLastVoice = { engine: "gemini", model: blob.model, type: blob.type, size: blob.size };
+    window.__blueyLastVoice = { engine: blob.engine || "gemini", model: blob.model, speaker: blob.speaker, type: blob.type, size: blob.size };
   }
   function speakGemini(text, lang, token, begin, finish, fallback) {
     fetchGeminiTts(text).then(function (blob) {
@@ -1099,6 +1116,125 @@
     }, function (err) {
       if (token !== speakToken) return;
       console.warn("Gemini voice failed:", err && err.message);
+      fallback();
+    });
+  }
+
+
+  // ---------- v4.4: Sarvam AI voice (Bulbul v3, bright young-girl speakers) ----------
+  var SARVAM_URL = "https://api.sarvam.ai/text-to-speech";
+  var SARVAM_MODEL = "bulbul:v3";
+  var SARVAM_PITCH = 0.25;   // slightly higher -> younger, brighter girl sound (tested clean, no distortion)
+  var SARVAM_PACE = 1.06;    // a touch livelier
+  var SARVAM_LANGS = { ta: "ta-IN", en: "en-IN", hi: "hi-IN", te: "te-IN", ml: "ml-IN", kn: "kn-IN", bn: "bn-IN", mr: "mr-IN", gu: "gu-IN", pa: "pa-IN", od: "od-IN", or: "od-IN" };
+  var sarvamBlockedUntil = 0;
+  function sarvamLangFor(lang, text) {
+    var l = String(lang || "").replace("_", "-").trim().toLowerCase();
+    if (!l || l === "auto") l = (settings.lang && settings.lang !== "auto") ? String(settings.lang).toLowerCase() : "";
+    if (l) {
+      var base = l.split("-")[0];
+      return SARVAM_LANGS[base] || "";
+    }
+    var t = String(text || "");
+    if (/[\u0B80-\u0BFF]/.test(t)) return "ta-IN";
+    if (/[\u0900-\u097F]/.test(t)) return "hi-IN";
+    if (/[\u0980-\u09FF]/.test(t)) return "bn-IN";
+    if (/[\u0A00-\u0A7F]/.test(t)) return "pa-IN";
+    if (/[\u0A80-\u0AFF]/.test(t)) return "gu-IN";
+    if (/[\u0B00-\u0B7F]/.test(t)) return "od-IN";
+    if (/[\u0C00-\u0C7F]/.test(t)) return "te-IN";
+    if (/[\u0C80-\u0CFF]/.test(t)) return "kn-IN";
+    if (/[\u0D00-\u0D7F]/.test(t)) return "ml-IN";
+    if (/[A-Za-z]/.test(t)) return "en-IN";
+    return "";
+  }
+  function useSarvamVoice(lang, text) {
+    return !!settings.sarvamKey && settings.onlineVoice !== "never" && settings.onlineVoice !== "device" &&
+      Date.now() > sarvamBlockedUntil && !!sarvamLangFor(lang, text) &&
+      typeof Blob !== "undefined" && window.URL && URL.createObjectURL && typeof fetch === "function";
+  }
+  function sarvamErrorText(status, data, raw) {
+    var msg = "";
+    if (data && data.error) msg = typeof data.error === "string" ? data.error : (data.error.message || "");
+    else if (data && data.detail) msg = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail);
+    else if (data && data.message) msg = data.message;
+    if (!msg && raw) msg = String(raw).slice(0, 200);
+    return "HTTP " + status + (msg ? ": " + msg : "");
+  }
+  function fetchSarvamChunk(text, slang, speaker, key) {
+    var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 8000) : null;
+    return fetch(SARVAM_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "api-subscription-key": key },
+      body: JSON.stringify({ text: text, target_language_code: slang, model: SARVAM_MODEL, speaker: speaker, pitch: SARVAM_PITCH, pace: SARVAM_PACE }),
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (res) {
+      clearTimeout(timer);
+      return res.text().then(function (raw) {
+        var data = null; try { data = JSON.parse(raw); } catch (e) {}
+        if (!res.ok) {
+          var err = new Error(sarvamErrorText(res.status, data, raw));
+          err.status = res.status;
+          if (res.status === 429) sarvamBlockedUntil = Date.now() + 60000;
+          throw err;
+        }
+        var b64 = data && data.audios && data.audios[0];
+        if (!b64) throw new Error("Sarvam returned no audio");
+        var blob = new Blob([b64ToBytes(b64)], { type: "audio/wav" });
+        blob.engine = "sarvam"; blob.model = SARVAM_MODEL; blob.speaker = speaker;
+        return blob;
+      });
+    }, function (e) {
+      clearTimeout(timer);
+      throw new Error(e && e.name === "AbortError" ? "Sarvam took too long (over 8 seconds)" : "Could not reach Sarvam (" + ((e && e.message) || "network error") + ")");
+    });
+  }
+  function concatWavBlobs(blobs) {
+    if (blobs.length === 1) return Promise.resolve(blobs[0]);
+    return Promise.all(blobs.map(function (b) { return b.arrayBuffer(); })).then(function (bufs) {
+      function dataRange(buf) {
+        var v = new DataView(buf), off = 12;
+        while (off + 8 <= buf.byteLength) {
+          var id = String.fromCharCode(v.getUint8(off), v.getUint8(off + 1), v.getUint8(off + 2), v.getUint8(off + 3));
+          var size = v.getUint32(off + 4, true);
+          if (id === "data") return { start: off + 8, size: Math.min(size, buf.byteLength - off - 8) };
+          off += 8 + size + (size & 1);
+        }
+        return { start: 44, size: buf.byteLength - 44 };
+      }
+      var ranges = bufs.map(dataRange);
+      var total = ranges.reduce(function (a, r) { return a + r.size; }, 0);
+      var headLen = ranges[0].start;
+      var out = new Uint8Array(headLen + total);
+      out.set(new Uint8Array(bufs[0], 0, headLen), 0);
+      var hv = new DataView(out.buffer);
+      hv.setUint32(4, headLen + total - 8, true);
+      hv.setUint32(headLen - 4, total, true);
+      var pos = headLen;
+      bufs.forEach(function (b, i) { out.set(new Uint8Array(b, ranges[i].start, ranges[i].size), pos); pos += ranges[i].size; });
+      var blob = new Blob([out], { type: "audio/wav" });
+      blob.engine = "sarvam"; blob.model = blobs[0].model; blob.speaker = blobs[0].speaker;
+      return blob;
+    });
+  }
+  function fetchSarvamTts(text, lang, speakerOverride, keyOverride) {
+    var slang = sarvamLangFor(lang, text) || "en-IN";
+    var speaker = speakerOverride || settings.sarvamSpeaker || "kavitha";
+    var key = keyOverride || settings.sarvamKey;
+    var chunks = splitChunks(text, 450);
+    return chunks.reduce(function (p, ch) {
+      return p.then(function (acc) { return fetchSarvamChunk(ch, slang, speaker, key).then(function (b) { acc.push(b); return acc; }); });
+    }, Promise.resolve([])).then(concatWavBlobs);
+  }
+  function speakSarvam(text, lang, token, begin, finish, fallback) {
+    fetchSarvamTts(text, lang).then(function (blob) {
+      if (token !== speakToken) return;
+      playBlob(blob, text, token, begin, finish, fallback);
+    }, function (err) {
+      if (token !== speakToken) return;
+      console.warn("Sarvam voice failed:", err && err.message);
+      window.__blueySarvamError = err && err.message;
       fallback();
     });
   }
@@ -1130,10 +1266,17 @@
       localTried = true;
       speakLocal(text, lang, token, begin, finish, function () { if (!onlineTried) tryOnline(); else subtitlesOnly(); });
     }
-    if (useGeminiVoice()) {
-      window.__blueyLastVoice = { engine: "gemini-pending" };
-      speakGemini(text, lang, token, begin, finish, function () { if (useOnline) tryOnline(); else tryLocal(); });
-    } else if (useOnline) tryOnline(); else tryLocal();
+    function geminiOrFallback() {
+      if (token !== speakToken) return;
+      if (useGeminiVoice()) {
+        window.__blueyLastVoice = { engine: "gemini-pending" };
+        speakGemini(text, lang, token, begin, finish, function () { if (useOnline) tryOnline(); else tryLocal(); });
+      } else if (useOnline) tryOnline(); else tryLocal();
+    }
+    if (useSarvamVoice(lang, text)) {
+      window.__blueyLastVoice = { engine: "sarvam-pending" };
+      speakSarvam(text, lang, token, begin, finish, geminiOrFallback);
+    } else geminiOrFallback();
     // Last-resort watchdog: never leave the turn stuck (busy) if no voice ever reports the end.
     var hardMax = Math.min(90000, 12000 + text.length * 220);
     setTimeout(function () { if (token === speakToken && !endedFlag) { console.warn("Speech watchdog: ending turn"); finish(); } }, hardMax);
@@ -1754,8 +1897,77 @@
     if (e.key === "Enter") { e.preventDefault(); autoSaveKey(); keyInput.blur(); saveAllSettings(true); }
   });
 
+  // ---------- v4.4: Sarvam key settings ----------
+  var sarvamInput = $("sarvamKeyInput"), sarvamBadge = $("sarvamSavedBadge"),
+      sarvamSpeakerSelect = $("sarvamSpeakerSelect"), sarvamMsg = $("sarvamMsg");
+  function setSarvamMsg(t, kind) { if (!sarvamMsg) return; sarvamMsg.textContent = t; sarvamMsg.className = "settings-msg" + (kind ? " " + kind : ""); }
+  function showSarvamBadge() {
+    if (!sarvamBadge) return;
+    var typed = cleanSarvamKey(sarvamInput.value);
+    if (settings.sarvamKey && typed === settings.sarvamKey) {
+      sarvamBadge.textContent = storageBlocked ? "\u2713 Saved (this visit)" : "\u2713 Saved";
+      sarvamBadge.className = "key-badge ok";
+    } else if (typed) {
+      sarvamBadge.textContent = "Not saved yet";
+      sarvamBadge.className = "key-badge warn";
+    } else {
+      sarvamBadge.textContent = settings.sarvamKey ? "\u2713 Saved" : "No Sarvam key";
+      sarvamBadge.className = settings.sarvamKey ? "key-badge ok" : "key-badge";
+    }
+  }
+  function autoSaveSarvamKey() {
+    var k = cleanSarvamKey(sarvamInput.value);
+    if (k && k !== settings.sarvamKey) { settings.sarvamKey = k; lsSet(LS.sarvamKey, k); sarvamBlockedUntil = 0; }
+    showSarvamBadge();
+    return k || settings.sarvamKey;
+  }
+  var sarvamSaveTimer = null;
+  sarvamInput.addEventListener("input", function () { clearTimeout(sarvamSaveTimer); showSarvamBadge(); sarvamSaveTimer = setTimeout(autoSaveSarvamKey, 400); });
+  ["change", "blur", "paste"].forEach(function (ev) {
+    sarvamInput.addEventListener(ev, function () { setTimeout(autoSaveSarvamKey, ev === "paste" ? 30 : 0); });
+  });
+  sarvamInput.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); autoSaveSarvamKey(); sarvamInput.blur(); } });
+  $("toggleSarvamKey").addEventListener("click", function () { sarvamInput.type = sarvamInput.type === "password" ? "text" : "password"; });
+  sarvamSpeakerSelect.addEventListener("change", function () {
+    var v = sarvamSpeakerSelect.value;
+    settings.sarvamSpeaker = SARVAM_SPEAKERS.indexOf(v) === -1 ? "kavitha" : v;
+    lsSet(LS.sarvamSpeaker, settings.sarvamSpeaker);
+  });
+  $("clearSarvamKeyBtn").addEventListener("click", function () {
+    clearTimeout(sarvamSaveTimer);
+    settings.sarvamKey = ""; sarvamInput.value = ""; lsDel(LS.sarvamKey);
+    setSarvamMsg("Sarvam key removed. Bluey uses the Gemini voice again.");
+    showSarvamBadge();
+  });
+  $("testSarvamBtn").addEventListener("click", function () {
+    var k = autoSaveSarvamKey();
+    if (!k) { setSarvamMsg("Paste your Sarvam AI API key first.", "bad"); return; }
+    var sel = settings.lang;
+    var tamil = /^ta/i.test(sel || "");
+    var greet = tamil ? "\u0BB5\u0BA3\u0B95\u0BCD\u0B95\u0BAE\u0BCD! \u0BA8\u0BBE\u0BA9\u0BCD \u0BAA\u0BC1\u0BB3\u0BC2\u0BAF\u0BBF. \u0B89\u0BA9\u0BCD\u0BA9\u0BCB\u0B9F \u0BB5\u0BBF\u0BB3\u0BC8\u0BAF\u0BBE\u0B9F \u0BB0\u0BCA\u0BAE\u0BCD\u0BAA \u0B9A\u0BA8\u0BCD\u0BA4\u0BCB\u0BB7\u0BAE\u0BBE \u0B87\u0BB0\u0BC1\u0B95\u0BCD\u0B95\u0BC1!"
+                      : "Hello! I'm Bluey! I'm so happy to play with you today!";
+    var slang = tamil ? "ta-IN" : "en-IN";
+    var speaker = sarvamSpeakerSelect.value || settings.sarvamSpeaker;
+    setSarvamMsg("Testing Sarvam voice (" + speaker + ", " + (tamil ? "Tamil" : "English") + ")...");
+    unlockAudio();
+    fetchSarvamTts(greet, slang, speaker, k).then(function (blob) {
+      stopSpeaking();
+      var token = ++speakToken;
+      playBlob(blob, greet, token, function () { setState("talking"); }, function () { setState("idle"); setStatus(idleStatus()); }, function () {
+        setSarvamMsg("Sarvam made the voice, but this browser could not play the audio.", "bad");
+      });
+      setSarvamMsg("\u2713 Sarvam voice works! Bluey is speaking with " + speaker + " (" + (tamil ? "Tamil" : "English") + ").", "ok");
+    }, function (err) {
+      setSarvamMsg("Sarvam test failed \u2014 " + ((err && err.message) || "unknown error"), "bad");
+    });
+  });
+
   function openSettings() {
     keyInput.value = settings.key;
+    sarvamInput.value = settings.sarvamKey;
+    sarvamSpeakerSelect.value = settings.sarvamSpeaker;
+    setSarvamMsg("");
+    showSarvamBadge();
     modelSelect.value = settings.model;
     voiceToggle.checked = settings.voiceOn;
     onlineVoiceSelect.value = settings.onlineVoice;
@@ -1771,6 +1983,7 @@
   function closeSettings() {
     if (modal.classList.contains("hidden")) return;
     autoSaveKey();
+    autoSaveSarvamKey();
     modal.classList.add("hidden");
     // first visit: let the "Who's talking to Santa?" question have its turn now
     try { document.dispatchEvent(new CustomEvent("bluey:settingsclosed")); } catch (e) {}
@@ -1784,6 +1997,7 @@
 
   function saveAllSettings(keepOpen) {
     autoSaveKey();
+    autoSaveSarvamKey();
     settings.model = modelSelect.value;
     settings.voiceOn = voiceToggle.checked;
     settings.onlineVoice = onlineVoiceSelect.value || "gemini";
@@ -1794,6 +2008,7 @@
     lsSet(LS.pitch, String(settings.pitch));
     var where = storageBlocked ? " for this visit (this browser is blocking saved storage)" : "";
     settingsMsg.textContent = settings.key ? "✓ Key saved" + where + ". Hooray!" : "Saved, but no key is set yet.";
+    if (settings.sarvamKey) settingsMsg.textContent += " Sarvam voice is on.";
     showKeyBadge();
     if (settings.key && !keepOpen) setTimeout(closeSettings, 700);
   }
@@ -2521,7 +2736,7 @@
     window.BlueyGamesHub = { showPicker: showPicker, closeHub: closeHub, launch: launch };
   })();
 
-  window.TalkingBluey = { speak: speak, stopSpeaking: stopSpeaking, callGemini: callGemini, friendlyError: friendlyError,
+  window.TalkingBluey = { speak: speak, sarvamLangFor: sarvamLangFor, cleanSarvamKey: cleanSarvamKey, stopSpeaking: stopSpeaking, callGemini: callGemini, friendlyError: friendlyError,
     getSettings: function () { return settings; }, getState: function () { return state; }, isBusy: function () { return busy; },
     setBusy: function (b) { busy = !!b; }, isListening: function () { return listening; }, stopRecognition: stopRecognition,
     scheduleRestart: scheduleRestart, isHandsFree: function () { return handsFree; }, showReply: showReply, showHeard: showHeard,

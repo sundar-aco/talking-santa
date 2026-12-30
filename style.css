@@ -855,3 +855,17 @@ select option, select optgroup{background:#fff; color:var(--navy)}
 }
 
 #gameCanvas.hidden{display:none}
+
+/* v4.4: Sarvam AI voice section in Settings */
+.sarvam-section{
+  display:flex; flex-direction:column; gap:6px;
+  margin-top:6px; padding:10px 12px 8px;
+  background:#FFF8EC; border:2px solid #FFD79A; border-radius:16px;
+}
+.sarvam-section label{margin-top:2px}
+.opt-tag{font-weight:600; font-size:.8rem; color:var(--navy-soft)}
+.sarvam-actions{display:flex; gap:8px; flex-wrap:wrap; margin-top:4px}
+.sarvam-actions .btn{padding:8px 12px; font-size:.92rem}
+#sarvamMsg{margin:2px 0 0; overflow-wrap:anywhere}
+#sarvamMsg.bad{color:#C62828}
+#sarvamMsg.ok{color:#2E7D32}
